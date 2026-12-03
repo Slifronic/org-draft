@@ -462,9 +462,9 @@ function o2draftView() {
   h += '<section class="card o2src"><header><h3>Roster source</h3></header><div class="seg o2seg" role="group">' + seg.map(function (s) {
     return '<button class="' + (DR.src === s[0] ? 'on' : '') + '" data-act="o2src" data-v="' + s[0] + '" aria-pressed="' + (DR.src === s[0]) + '">' + s[1] + '</button>';
   }).join('') + '</div>';
-  if (DR.src === 'accts') h += '<p class="mb">Everyone who signed up and sent the onboarding form. Year, track, type and availability come from their answers. This is the usual way to form ' + esc(units) + ': nothing to export or paste.</p>' +
+  if (DR.src === 'accts') h += '<p class="mb">Everyone who signed up, with year, track, type and availability from their answers. Nothing to export.</p>' +
     '<div class="rowacts"><button class="btn sm" data-act="o2accts">Use signed-up members</button></div>';
-  else if (DR.src === 'sheet') h += '<p class="mb">A published-CSV link, or a Google Sheet shared as “Anyone with the link can view”. Refresh picks up late sign-ups. Keep emails off a published tab, and unpublish it when the draft is done.</p>' +
+  else if (DR.src === 'sheet') h += '<p class="mb">A published-CSV link, or a Sheet anyone with the link can view. Unpublish it after the draft.</p>' +
     '<label class="fld"><span>Sheet link</span><input id="o2sheet" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(DR.sheetUrl) + '"></label>' +
     '<div class="rowacts"><button class="btn sm" data-act="o2sheetGo">Connect sheet</button>' + (DR.lastSheet ? '<button class="btn sm ghost" data-act="o2sheetGo" data-v="again">Refresh from sheet</button>' : '') + '</div>';
   else if (DR.src === 'file') h += '<p class="mb">File → Download → Comma-separated values, then choose it here. It is read in this browser and uploaded nowhere.</p>' +
@@ -680,7 +680,7 @@ function o2swapsView(groups) {
     return '<li><div class="mh"><p class="mt">' + esc(c.p.name) + ' <span class="o2mb">' + esc(c.p.mbti) + '</span> ⇄ ' + esc(c.q.name) + ' <span class="o2mb">' + esc(c.q.mbti) + '</span></p><span class="ma">gain ' + c.gain.toFixed(1) + '</span></div>' +
       '<p class="meta">' + esc(M.orgs[c.a].name) + ' ↔ ' + esc(M.orgs[c.b].name) + ': ' + esc(c.why) + ' Both are ' + (club.useYear ? (c.p.year === 2 ? '2nd' : '1st') + ' year ' : '') + esc(o2low(o2bucket(c.p.track).label)) + '.</p>' +
       '<div class="rowacts"><button class="qbtn" data-act="o2swapGo" data-i="' + i + '">' + icon('check') + '<span>Apply swap</span></button></div></li>';
-  }).join('') + '</ul>' : '<p class="mb">Nothing worth changing. No swap improves type balance without trading people across years or tracks, which the draft protects. Move people by hand if you want to override that.</p>') + '</section>';
+  }).join('') + '</ul>' : '<p class="mb">Nothing worth changing. Every better swap would cross years or tracks; move people by hand to override.</p>') + '</section>';
   h += '<section class="card"><header><h3>Across the club</h3><span class="count">' + ax.typed + ' of ' + all.length + ' typed · ' + Object.keys(seen).length + ' of 16 types</span></header><ul class="progress">' +
     O2_AXES.map(function (pr) {
       var a = ax.c[pr[0]], b = ax.c[pr[1]], pct = Math.round(a / (a + b || 1) * 100);
@@ -931,7 +931,7 @@ function o2tracksView() {
   if (O2.focusAll) rows = rows.concat(ppl.filter(function (p) { return focusOf(p); }).sort(byName));
   var ts = o2tracks().filter(function (t) { return t.id === 'c' || t.id === 'k'; });
   var h = '<section class="card"><header><h3>Homework tracks</h3><span class="count">' + (missing.length ? missing.length + ' without one' : 'all set') + '</span></header>' +
-    '<p class="meta">Each member only sees homework set for their track, or for both. Members drafted into either track start on it; Polaris and undecided members need a pick and see both kinds until then. Their Drive folder follows.</p>';
+    '<p class="meta">Members see homework for their track, or for both. Polaris and undecided members see both until they pick.</p>';
   h += rows.length ? '<ul class="o2focus">' + rows.map(function (p) {
     var f = focusOf(p);
     return '<li><div class="o2sn"><button class="link" data-act="profile" data-key="' + esc(p.key) + '">' + esc(p.name) + '</button><span class="meta">' + esc([p.org, p.track ? 'drafted ' + p.track : ''].filter(Boolean).join(' · ')) + '</span></div>' +
@@ -947,12 +947,12 @@ ACT_EXT.o2focusAll = function () { O2.focusAll = !O2.focusAll; render(); };
 function o2setupView() {
   var c = M.cfg, on = c.handinMail !== false, dv = O2.drive;
   return '<div class="o2two"><section class="card"><header><h3>Member Drive folders</h3></header>' +
-    '<p class="mb">Every member has a folder in the club’s Drive with a subfolder for each assignment set for them, and what they hand in is filed there. The folders are for officers and are not shared with members. A member’s folder is made the first time they open the app; this does everyone at once. New assignments are added a few seconds after you set them.</p>' +
+    '<p class="mb">Hand-ins are filed in each member’s Drive folder, one subfolder per assignment. Officers only. This makes every folder now instead of on each member’s first visit.</p>' +
     '<div class="rowacts"><button class="btn sm" data-act="o2drives"' + (dv.busy ? ' disabled' : '') + '>' + icon('upload') + (dv.busy ? 'Setting up…' : 'Set up folders for everyone') + '</button>' +
     (safeUrl(dv.url) ? '<a class="btn sm ghost" href="' + esc(safeUrl(dv.url)) + '" target="_blank" rel="noopener">' + icon('arrow') + 'Open the member folders</a>' : '') + '</div>' +
     (dv.msg ? '<p class="note' + (dv.bad ? ' warn' : '') + '">' + esc(dv.msg) + '</p>' : '') + '</section>' +
     '<form class="card form" data-act="o2alerts"><header><h3>Homework alerts</h3></header>' +
-    '<p class="mb">An email listing what members handed in, at most one every 10 minutes: who, which assignment, on time or late, and a link to the file. Members never see these addresses.</p>' +
+    '<p class="mb">An email of new hand-ins, at most every 10 minutes, with links. Members never see these addresses.</p>' +
     '<label class="tick"><input type="checkbox" name="on"' + (on ? ' checked' : '') + '> Email officers when homework is handed in</label>' +
     '<label class="fld"><span>Send them to</span><input name="to" maxlength="400" autocapitalize="none" spellcheck="false" placeholder="Blank: the club Google account. Separate several with commas." value="' + esc(c.handinTo || '') + '"></label>' +
     '<div class="sendrow"><button class="btn sm">Save</button></div></form></div>';
@@ -1203,7 +1203,7 @@ BOOT_EXT.push(function () {
     if (!from || !to) return {ok: false, error: 'Both names are required.'};
     if (!officer && !(me === flat(s.member) && (who(s, s.member) || {}).org === from)) return {ok: false, error: 'Only an officer or a lead of that Org can rename it.'};
     var n = 0; s.people.forEach(function (p) { if (p.org === from) { p.org = to; n++; } });
-    s.cfg.work.forEach(function (w) { if (w.orgName === from) w.orgName = to; });
+    (s.cfg.work || []).forEach(function (w) { if (w.orgName === from) w.orgName = to; });
     store(); return {ok: true, renamed: to, rows: n};
   };
   DEMO_EXT.forkClub = function () { return {ok: false, error: 'Only the master account can start a new club.'}; };
@@ -1211,7 +1211,7 @@ BOOT_EXT.push(function () {
   DEMO_EXT.listSubmissions = function (pl, s, officer) {
     if (!officer) return {ok: false};
     return {ok: true, submissions: s.subs.map(function (x) {
-      var w = s.cfg.work.filter(function (y) { return y.id === x.workId; })[0] || {}, link = w.kind === 'link';
+      var w = (s.cfg.work || []).filter(function (y) { return y.id === x.workId; })[0] || {}, link = w.kind === 'link';
       return Object.assign({workTitle: w.title || '', fileName: link ? 'Google Doc' : (w.title || 'Work') + ' - ' + x.name + '.pdf',
                             fileUrl: link ? 'https://docs.google.com/document/u/0/' : 'https://drive.google.com/drive/my-drive', status: 'submitted', points: null}, x);
     })};

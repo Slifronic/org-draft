@@ -251,11 +251,11 @@ var Demo = (function () {
      its members it was for handed in on time. */
   function orgBoard(s) {
     var orgs = [];
-    s.people.forEach(function (p) { if (orgs.indexOf(p.org) < 0) orgs.push(p.org); });
+    s.people.forEach(function (p) { if (p.org && orgs.indexOf(p.org) < 0) orgs.push(p.org); });
     var t0 = isoDay(new Date());
     return orgs.map(function (o) {
       var mem = s.people.filter(function (p) { return p.org === o; });
-      return {org: o, works: s.cfg.work.filter(function (w) { return w.due && w.due < t0 && (!w.orgName || w.orgName === o); }).map(function (w) {
+      return {org: o, works: (s.cfg.work || []).filter(function (w) { return w.due && w.due < t0 && (!w.orgName || w.orgName === o); }).map(function (w) {
         var end = at(w.due, '23:59').getTime(), got = 0;
         mem.forEach(function (p) { var x = s.subs.filter(function (u) { return u.workId === w.id && u.name === p.name; })[0]; if (x && new Date(x.first).getTime() <= end) got++; });
         return {id: w.id, got: got, of: mem.length};
@@ -294,7 +294,7 @@ var Demo = (function () {
     var y = s.sync, now = new Date().toISOString();
     var L = function (domain, key, dir, from, to, why) { y.log.unshift({at: now, domain: domain, key: key, dir: dir, from: from, to: to, why: why}); y.log = y.log.slice(0, 60); };
     var counts = function () {
-      return {attendance: s.attendance.filter(function (r) { return /^Meeting \d/.test(r.EventLabel); }).length, teams: s.cfg.teams.filter(function (t) { return t.kind === 'flc'; }).length,
+      return {attendance: s.attendance.filter(function (r) { return /^Meeting \d/.test(r.EventLabel); }).length, teams: (s.cfg.teams || []).filter(function (t) { return t.kind === 'flc'; }).length,
               rooms: 9, itinerary: 9, tickets: y.tickets.length};
     };
     switch (action) {
@@ -399,7 +399,7 @@ var Demo = (function () {
       case 'saveProfile': return {ok: true};
       case 'extList': return officer ? {ok: true, ext: s.ext} : {ok: false};
       case 'extRequest': {
-        var w = s.cfg.work.filter(function (x) { return x.id === pl.workId; })[0];
+        var w = (s.cfg.work || []).filter(function (x) { return x.id === pl.workId; })[0];
         if (!w) return {ok: false, error: 'That assignment was not found.'};
         if (w.due && at(w.due, '23:59').getTime() - Date.now() < 3 * 864e5) return {ok: false, error: 'Extensions have to be asked for at least three days before the due date. Talk to the President or Vice President.'};
         var x = {id: uid('x'), workId: w.id, work: w.title, who: me, name: s.me, reason: clean(pl.reason, 300), until: pl.until || '', status: 'waiting', at: new Date().toISOString()};

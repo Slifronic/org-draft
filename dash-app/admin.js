@@ -85,13 +85,14 @@ ACT_EXT.admNoteX = function (el, d) { delete ADM.note[d.k]; render(); };
    Club settings (officers)
    ===================================================================== */
 VIEWS.club = function (sub) {
-  sub = sub || 'setup';
+  sub = sub || 'year';
   var n = (rosterList() || []).length;
-  var h = subtabs(sub, [['setup', 'Setup'], ['form', 'Sign-up form'], ['roster', 'Roster', n || ''], ['calendar', 'Calendar']], 'club');
+  var h = subtabs(sub, [['year', 'Year'], ['setup', 'Setup'], ['form', 'Sign-up form'], ['roster', 'Roster', n || ''], ['calendar', 'Calendar']], 'club');
   if (M.demo && !M.master) h += '<p class="note"><span>The demo opens as an officer. <a href="?demo&amp;as=master#admin">Open it as the master account</a> to see access, clubs and password accounts.</span></p>';
   if (sub === 'form') return h + formTab();
   if (sub === 'roster') return h + rosterTab();
   if (sub === 'calendar') return h + calTab();
+  if (sub === 'year' && typeof yearTab === 'function') return h + yearTab();
   return h + setupTab();
 };
 
@@ -207,7 +208,7 @@ function formTab() {
   var h = '<div class="cols"><div class="stack">';
   h += '<section class="card admauto"><header><h3>The club’s sign-up form</h3>' + (f ? '<span class="badge ok">Live</span>' : '') + '</header>' + admNote('form');
   if (!f) {
-    h += '<p class="mb">No form yet. This makes ' + esc(M.club) + ' its own copy of the standard sign-up form, attaches a fresh response spreadsheet and gives you access to both. Editing its questions never touches another club’s form.</p>' +
+    h += '<p class="mb">No form yet. This makes ' + esc(M.club) + ' its own sign-up form and response sheet.</p>' +
       '<div class="rowacts"><button class="btn sm" data-act="admCloneForm"' + (ADM.busy.clone ? ' disabled' : '') + '>' + (ADM.busy.clone ? 'Creating…' : 'Create this club’s sign-up form') + '</button></div>';
   } else {
     h += '<div class="admlinks"><a class="btn sm ghost" href="' + esc(f) + '" target="_blank" rel="noopener">' + icon('link') + 'Open the form</a>' +
@@ -380,7 +381,7 @@ function rosterTab() {
       return !q || flat((u.first || '') + (u.last || '') + (u.email || u.who || '')).indexOf(q) > -1;
     });
     ADM.rosterShown = rows;
-    h += '<p class="meta">The club’s accounts: signing up is how someone gets on the roster. Removing an account signs them out; what is logged under their name stays, and they can sign up again with the join code.</p>' +
+    h += '<p class="meta">Everyone with an account. Removing one signs them out; their history stays.</p>' +
       '<div class="toolbar admbar"><label class="search">' + icon('search') + '<input id="admrq" data-k="rq" type="search" placeholder="Search names or emails" value="' + esc(ADM.rq) + '" autocomplete="off" aria-label="Search the roster"></label>' +
       '<select class="mini" data-act="admFilter" data-k="rrole" aria-label="Role"><option value="">All roles</option>' + roleOpts(ADM.rrole) + '</select></div>';
     h += !all.length ? empty('Nobody has signed up yet', 'Share the join code and the sign-up form.') : !rows.length ? empty('Nobody matches', 'Clear the search or the role.') :
@@ -458,7 +459,7 @@ function calTab() {
       'Not connected yet. Connecting sends the events added here and the season’s dates to the chapter’s Google Calendar, and reads it back.') + '</p>' +
     '<form class="admline" data-act="admCalSync"><label class="fld"><span>Chapter calendar ID</span><input name="calid" data-keep="calId" value="' + esc(keepVal('calId', cid)) + '" placeholder="Leave empty to make one" autocapitalize="none" spellcheck="false"></label>' +
     '<button class="btn sm"' + (ADM.calBusy ? ' disabled' : '') + '>' + icon('calendar') + (ADM.calBusy ? 'Talking to Google…' : 'Connect &amp; refresh') + '</button></form>' +
-    '<p class="hint">Two-way and additive: Google gains anything added here, and anything put straight into Google shows up here. Nothing is deleted on either side. It also refreshes by itself every half hour.</p>' +
+    '<p class="hint">Two-way, every half hour. Nothing is deleted on either side.</p>' +
     (safeUrl(cfg.gcalUrl) ? '<div class="rowacts"><a class="btn sm ghost" href="' + esc(safeUrl(cfg.gcalUrl)) + '" target="_blank" rel="noopener">' + icon('arrow') + 'Open in Google Calendar</a></div>' : '') + '</section>';
   h += '<form class="card form admauto" data-act="admShareSave" novalidate><header><h3>Members’ calendar link</h3></header>' +
     '<label class="fld"><span>Shareable link to the org calendar</span><input name="calShare" type="url" maxlength="300" data-keep="calShare" value="' + esc(keepVal('calShare', cfg.calShare || '')) + '" placeholder="Google Calendar → Settings → Integrate calendar"></label>' +
@@ -467,8 +468,9 @@ function calTab() {
     '<div class="sendrow">' + (cid ? '<button type="button" class="btn sm ghost" data-act="admShareFill">Use the synced calendar</button>' : '') + '<button class="btn sm">Save link</button></div></form>';
   /* The built-in season dates: hidden ones go on seasonOff (and, once synced, are kept from members as EBOD-only). */
   var off = {}; (cfg.seasonOff || []).forEach(function (id) { off[id] = 1; });
-  h += '<section class="card admtall"><header><h3>Season dates</h3><span class="count">' + SEASON.filter(function (e) { return !off[e.id]; }).length + ' of ' + SEASON.length + ' shown</span></header>' +
-    '<p class="meta">Built in for Fall 2026, so every member sees them without anyone adding them.</p><ul class="items">' + SEASON.map(function (e) {
+  var built = SEASON.filter(function (e) { return inYear(e.date); });
+  if (built.length) h += '<section class="card admtall"><header><h3>Season dates</h3><span class="count">' + built.filter(function (e) { return !off[e.id]; }).length + ' of ' + built.length + ' shown</span></header>' +
+    '<p class="meta">Built in for ' + esc(BASE_YEAR) + '. Members see them without anyone adding them.</p><ul class="items">' + built.map(function (e) {
       return evRow(e, {off: off[e.id], noTime: 1, badges: off[e.id] ? ' <span class="badge">Hidden</span>' : ''}, qb('admSeason', e.id, off[e.id] ? 'check' : 'close', off[e.id] ? 'Show to members' : 'Hide'));
     }).join('') + '</ul></section>';
   h += '</div><div class="stack">';
@@ -504,7 +506,7 @@ SUBMIT_EXT.admCalSync = function (f) {
   var own = (M.cfg.events || []).filter(function (e) { return e && e.id && !e.pulled && !off[e.id]; });
   own.forEach(function (e) { have[e.id] = 1; });
   /* The season's dates go too, as the classic page sends them; they come back as the club's own events. */
-  var season = SEASON.filter(function (e) { return !have[e.id] && !off[e.id]; }).map(function (e) { return {id: e.id, title: e.title, date: e.date, cat: e.cat, where: e.where || ''}; });
+  var season = SEASON.filter(function (e) { return inYear(e.date) && !have[e.id] && !off[e.id]; }).map(function (e) { return {id: e.id, title: e.title, date: e.date, cat: e.cat, where: e.where || ''}; });
   var body = {events: own.concat(season)}, want = f.calid.value.trim();
   if (want && want !== M.cfg.gcalId) body.calendarId = want;
   ADM.calBusy = true; ADM.note.cal = {text: 'Talking to Google Calendar. Making a calendar for the first time can take a minute.'}; render();
@@ -1099,19 +1101,23 @@ demoWrap('calendarSync', function (base, pl, s, officer, me, store) {
   return {ok: true, events: c.events, gcal: {events: list, syncedAt: A.calAt, calId: c.gcalId, error: ''}, pushed: pushed, pulled: list.length, adopted: 0, remaining: 0,
           calendarId: c.gcalId, calendarUrl: c.gcalUrl, linked: true, sharedWith: DEMO_ME, shareError: ''};
 });
-/* Master only from here, as Code.gs NEEDS has them. */
-demoWrap('listRoles', function (base, pl, s) {
-  if (!demoMaster()) return DEMO_NO;
-  return {ok: true, roles: [{email: DEMO_ME, role: 'master', locked: true, aff: '', affName: 'every club'}].concat(demoAdmin(s).roles.map(function (r) {
+/* Roles: officers within their own club, the master anywhere (as Code.gs). */
+demoWrap('listRoles', function (base, pl, s, officer) {
+  if (!officer) return DEMO_MEMBER;
+  return {ok: true, roles: [{email: DEMO_ME, role: 'master', locked: true, aff: '', affName: 'every club'}].concat(demoAdmin(s).roles.filter(function (r) { return demoMaster() || r.aff === 'demo'; }).map(function (r) {
     return {email: r.email, role: r.role, locked: false, aff: r.aff, affName: demoAffName(s, r.aff)};
   }))};
 });
 demoWrap('setRole', function (base, pl, s, officer, me, store) {
-  if (!demoMaster()) return DEMO_NO;
-  var A = demoAdmin(s), em = String(pl.email || '').toLowerCase().trim(), role = String(pl.role || '').toLowerCase(), club = String(pl.club || '').toLowerCase().trim();
+  if (!officer) return DEMO_MEMBER;
+  var A = demoAdmin(s), em = String(pl.email || '').toLowerCase().trim(), role = String(pl.role || '').toLowerCase(), club = demoMaster() ? String(pl.club || '').toLowerCase().trim() : '';
   if (!em || em.indexOf('@') < 0) return {ok: false, error: 'Not an email address.'};
   if (!ROLE_WORD[role]) return {ok: false, error: 'Unknown role.'};
   if (em === DEMO_ME) return {ok: false, error: 'The master account is set in the script, not here.'};
+  if (!demoMaster()) {
+    if (role === 'master') return {ok: false, error: 'Only the master account can grant that.'};
+    if (A.roles.some(function (r) { return r.email === em && r.aff !== 'demo'; })) return {ok: false, error: 'That account belongs to another club.'};
+  }
   if (club && club !== 'default' && !A.affs.some(function (a) { return a.code === club; })) return {ok: false, error: 'No club with the code "' + club + '".'};
   var hit = A.roles.filter(function (r) { return r.email === em; })[0];
   if (hit) { hit.role = role; if (club) hit.aff = club; store(); return {ok: true, updated: em, role: role, aff: hit.aff}; }
@@ -1119,9 +1125,10 @@ demoWrap('setRole', function (base, pl, s, officer, me, store) {
   return {ok: true, added: em, role: role, aff: club || 'demo'};
 });
 demoWrap('removeRole', function (base, pl, s, officer, me, store) {
-  if (!demoMaster()) return DEMO_NO;
+  if (!officer) return DEMO_MEMBER;
   var A = demoAdmin(s), em = String(pl.email || '').toLowerCase().trim();
   if (em === DEMO_ME) return {ok: false, error: 'The master account cannot be removed here.'};
+  if (!demoMaster() && A.roles.some(function (r) { return r.email === em && r.aff !== 'demo'; })) return {ok: false, error: 'That account belongs to another club.'};
   A.roles = A.roles.filter(function (r) { return r.email !== em; }); store();
   return {ok: true, removed: em};
 });

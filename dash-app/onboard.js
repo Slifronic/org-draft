@@ -91,7 +91,7 @@ VIEWS.welcome = function () {
   var F = OB.form;
   if (!F.schema && !F.loading && !F.err) obLoadForm();
   var h = '<section class="card obform"><header><div><p class="tag">Step 1 of 2</p><h3>' + esc(F.schema ? F.schema.title : 'The club\'s sign-up form') + '</h3></div></header>' +
-    '<p class="lede">Fill this in first: it puts you on the roster, and EBOD forms Orgs and teams from these answers. The rest of the dashboard opens as soon as it is sent. Your name and email are already in.</p>';
+    '<p class="lede">Fill this in first. It puts you on the roster and opens the rest.</p>';
   if (F.err) {
     var link = safeUrl(M.cfg.formUrl);
     return h + '<p class="note warn">' + esc(F.err) + '</p><div class="rowacts">' +
@@ -708,7 +708,7 @@ DEMO_EXT.getProfile = function (pl, s, officer, me) {
   return {ok: true, profile: {FirstName: pr.FirstName || b[0], LastName: pr.LastName || b.slice(1).join(' '), Photo: pr.Photo || ''}};
 };
 DEMO_EXT.formSchema = function () {
-  return {ok: true, title: 'De Anza PBL sign-up, Fall 2026 (demo)', action: 'https://docs.google.com/forms/d/demo/formResponse', fields: [
+  return {ok: true, title: 'De Anza PBL sign-up (demo)', action: 'https://docs.google.com/forms/d/demo/formResponse', fields: [
     {id: 'entry.1001', label: 'First name', type: 0, required: true, options: []},
     {id: 'entry.1002', label: 'Last name', type: 0, required: true, options: []},
     {id: 'entry.1003', label: 'Email', type: 0, required: true, options: []},

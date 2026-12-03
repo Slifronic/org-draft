@@ -14,7 +14,7 @@ var SUBNAV = {
     teams: [['board', 'SFBLC teams'], ['prefs', 'Choices'], ['rooms', 'Hotel rooms'], ['requests', 'Team requests']],
     consulting: [['teams', 'Client teams'], ['edit', 'Edit teams'], ['interest', 'Client interest']],
     attendance: [['take', 'Take attendance'], ['absent', 'Absences and tickets'], ['range', 'Over a date range']],
-    club: [['setup', 'Setup'], ['form', 'Sign-up form'], ['roster', 'Roster'], ['calendar', 'Calendar'], ['positions', 'Positions']],
+    club: [['year', 'Year'], ['setup', 'Setup'], ['form', 'Sign-up form'], ['roster', 'Roster'], ['calendar', 'Calendar'], ['positions', 'Positions']],
     admin: [['access', 'Access'], ['clubs', 'Clubs'], ['signups', 'Every sign-up'], ['accounts', 'Password accounts']]
   },
   member: {

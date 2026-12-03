@@ -40,7 +40,8 @@ function connSync(domains) {
     '<button class="btn sm" data-act="syncNow"' + (SYNC.busy ? ' disabled' : '') + '>' + (SYNC.busy ? 'Syncing…' : 'Sync now') + '</button></div>';
 }
 function connStrip(view, place) {
-  var list = connSources(place.src);
+  /* Only sheets that are on: last year's switch off with the year, and an off sheet is clutter here (Officer tools still lists it). */
+  var list = connSources(place.src).filter(sourceOn);
   if (!list.length && !(place.sync || []).length) return '';
   var lines = list.map(connLine), bad = lines.filter(function (l) { return l.bad; }).length;
   var key = view + '/' + place.sub;
@@ -51,7 +52,7 @@ function connStrip(view, place) {
     '<ul class="autos">' + list.map(function (s, i) {
       var l = lines[i];
       return '<li><div><p class="tt">' + esc(s.label) + '</p><p class="meta">' + esc(s.about) + '</p><p class="meta' + (l.bad ? ' bad' : '') + '">' + esc(l.text) + '</p>' +
-        '<div class="rowacts"><a class="btn sm ghost" href="https://docs.google.com/spreadsheets/d/' + esc(s.sheet) + '/edit" target="_blank" rel="noopener">Open sheet</a>' +
+        '<div class="rowacts"><a class="btn sm ghost" href="https://docs.google.com/spreadsheets/d/' + esc(srcSheet(s)) + '/edit" target="_blank" rel="noopener">Open sheet</a>' +
         (s.imports && !l.off ? '<button class="btn sm ghost" data-act="importSheet" data-what="' + s.imports + '">Import ' + ({teams: 'teams', rooms: 'rooms', schedule: 'itinerary'})[s.imports] + '</button>' : '') +
         '</div></div></li>';
     }).join('') + '</ul>' + connSync(place.sync) +

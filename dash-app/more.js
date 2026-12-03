@@ -7,7 +7,7 @@
 /* The top bar already names the screen, so a head only repeats a title that
    says something more (the calendar's month), plus the screen's actions. */
 function head(eyebrow, title, right) {
-  var nav = NAV.filter(function (n) { return n.id === ROUTE.view; })[0], same = nav && (title === nav.label || title === nav.member);
+  var nav = NAV.filter(function (n) { return n.id === ROUTE.view; })[0], same = nav && (title === nav.label || title === nav.member || title === ROUTE.foldTitle);
   if (same && !right) return '';
   return '<section class="vhead' + (same ? ' bare' : '') + '">' + (same ? '<span></span>' : '<div><h2>' + esc(title) + '</h2></div>') + (right || '') + '</section>';
 }
@@ -398,7 +398,7 @@ VIEWS.attendance = function (sub) {
     (bcp.length ? '<div class="fg"><p class="fl">' + ATT_BC + '</p><div class="chips">' + bcp.map(function (p) {
       return '<button class="chip tone-plum" data-act="profile" data-key="' + esc(p.key) + '">' + esc(p.name) + '</button>';
     }).join('') + '</div></div>' : '') +
-    '<p class="meta">The number is how many club meetings they have missed in all. Anyone at 2 or more carries the "Missed 2+ meetings" tag on Members. Late check-ins come from the attendance sheet and count as there.</p></section>';
+    '<p class="meta">Meetings missed in all. At 2 or more they get the "Missed 2+ meetings" tag.</p></section>';
   return h;
 };
 /* Attendance tickets members open with the Discord bot. Each waiting one reads top to bottom

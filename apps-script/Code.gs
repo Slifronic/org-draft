@@ -23,7 +23,8 @@ var NEEDS = {
   setTeams: 'admin',     addPointsBulk: 'admin',  addAttendanceBulk: 'admin',
   setConfig: 'admin',
   changePassword: 'member',
-  listRoles: 'master',   setRole: 'master',       removeRole: 'master',
+  /* Officers hand access on to the next board themselves (inside their own club; see setRole). */
+  listRoles: 'admin',    setRole: 'admin',        removeRole: 'admin',
   listUsers: 'master',   createUser: 'master',    deleteUser: 'master',
   resetPassword: 'master', setUserRole: 'master',
   myProfile: 'member',   joinAffiliation: 'member',
@@ -36,7 +37,7 @@ var NEEDS = {
   formItems: 'admin', saveFormItems: 'admin',
   purgeClub: 'admin',
   clubRoster: 'admin', cloneForm: 'admin', republishForm: 'admin',
-  forkClub: 'admin',
+  forkClub: 'master',
   submitTeamRequest: 'member', withdrawTeamRequest: 'member', listTeamRequests: 'member',
   reviewTeamRequest: 'admin', editTeamRequest: 'admin', reviewSubmissions: 'admin', deleteTeamRequest: 'admin',
   syncMemberDrives: 'admin', ensureMyDrive: 'member',
@@ -872,7 +873,8 @@ function memberEvents_(aff) {
   /* Google's copy first: when a season date is also on the calendar, that
      one carries the time and the room. */
   gcalFor_(gAll || {}, cfg, 'member').events.forEach(add);
-  SEASON_EVENTS_.forEach(function (ev) { if (!have[ev.id] && !off[ev.id]) add(ev); });
+  /* The built-in dates are 2026–27's: a club that has moved on to a new year (cfg.year) does not get them. */
+  if (!cfg.year || cfg.year === '2026–27') SEASON_EVENTS_.forEach(function (ev) { if (!have[ev.id] && !off[ev.id]) add(ev); });
   out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   return out;
 }
@@ -3805,6 +3807,15 @@ function dispatch(action, payload, email, role, id) {
             });
           }
           sh0.getRange(q + 1, 2).setValue(JSON.stringify(next));
+          /* A new club year, or this year's copy of a synced sheet: the sync's
+             memory of the old sheet goes, so it reads the new one afresh
+             instead of taking every missing row as a deletion. */
+          if (typeof syncBaseWrite_ === 'function') {
+            var ys0 = yearSheets_(prev0), ys1 = yearSheets_(next), yrMoved = String(prev0.year || '') !== String(next.year || ''), forget = [];
+            if (yrMoved || ys0.attendance !== ys1.attendance) forget.push('attendance', 'tickets');
+            if (yrMoved || ys0.master !== ys1.master) forget.push('teams', 'rooms', 'itinerary');
+            forget.forEach(function (d) { try { syncBaseWrite_(aff, d, {}); } catch (e) {} });
+          }
           /* The merged result goes back, so this page shows what the others
              saved too, straight away. */
           return cDone(next);
@@ -4080,6 +4091,18 @@ function dispatch(action, payload, email, role, id) {
       if (!RANK[newRole] || newRole === 'none') return {ok: false, error: 'Unknown role.'};
       if (em2 === String(MASTER_EMAIL).toLowerCase())
         return {ok: false, error: 'The master account is set in the script, not here.'};
+      /* An officer can make someone an officer or a member of their own club,
+         and nothing more: no master, no other club, not their own row (so
+         nobody locks themselves out by mistake). */
+      if (RANK[role] < RANK.master) {
+        if (RANK[newRole] > RANK.admin) return {ok: false, error: 'Only the master account can grant that.'};
+        if (em2 === String(email).toLowerCase().trim()) return {ok: false, error: 'Ask another officer to change your own access.'};
+        var vOwn = tab('roles').getDataRange().getValues();
+        for (var q = 1; q < vOwn.length; q++) {
+          if (String(vOwn[q][0]).toLowerCase().trim() === em2 && normAff(vOwn[q][4] || DEFAULT_AFF) !== aff)
+            return {ok: false, error: 'That account belongs to another club.'};
+        }
+      }
 
       /* Which club the officer runs is part of granting the role, not a
          consequence of whichever club the master happened to be viewing.
@@ -4118,9 +4141,13 @@ function dispatch(action, payload, email, role, id) {
       var em3 = String((payload || {}).email || '').toLowerCase().trim();
       if (em3 === String(MASTER_EMAIL).toLowerCase())
         return {ok: false, error: 'The master account cannot be removed here.'};
+      var mine3 = RANK[role] < RANK.master;
+      if (mine3 && em3 === String(email).toLowerCase().trim()) return {ok: false, error: 'Ask another officer to change your own access.'};
       var sh3 = tab('roles'), v3 = sh3.getDataRange().getValues();
       for (var j = v3.length - 1; j >= 1; j--) {
-        if (String(v3[j][0]).toLowerCase().trim() === em3) sh3.deleteRow(j + 1);
+        if (String(v3[j][0]).toLowerCase().trim() !== em3) continue;
+        if (mine3 && normAff(v3[j][4] || DEFAULT_AFF) !== aff) return {ok: false, error: 'That account belongs to another club.'};
+        sh3.deleteRow(j + 1);
       }
       return {ok: true, removed: em3};
     }
@@ -5100,6 +5127,20 @@ var LINKED_SHEETS_ = {
   ]
 };
 
+/* The sheets a club may read: the fixed list above, plus this year's copies
+   officers paste under Club settings → Year (cfg.yearSheets). */
+var YEAR_SLOTS_ = ['attendance', 'master', 'signup', 'track', 'reenroll'];
+function yearSheets_(cfg) {
+  var own = (cfg && cfg.yearSheets) || {}, out = {};
+  YEAR_SLOTS_.forEach(function (k) { var v = String(own[k] || ''); if (/^[A-Za-z0-9_-]{20,80}$/.test(v)) out[k] = v; });
+  return out;
+}
+function linkedIds_(aff) {
+  var list = (LINKED_SHEETS_[aff] || []).slice(), own = yearSheets_(clubCfg_(aff));
+  Object.keys(own).forEach(function (k) { if (list.indexOf(own[k]) < 0) list.push(own[k]); });
+  return list;
+}
+
 /* payload: {sheetId, tabs: ['Teams'] | ['*'] (every tab) | ['#first'], cols: ['Person', 'Major', '#1' (a column by position)]}
    The header row is the first of the top six rows that names any wanted column. */
 /* Opening a spreadsheet is the slow part (a second or more each), and an
@@ -5109,8 +5150,8 @@ var LINKED_SHEETS_ = {
 function linkedRead_(payload, aff) {
   var p = payload || {}, id = String(p.sheetId || '');
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(id)) return {ok: false, error: 'That is not a Google Sheets id.'};
-  if ((LINKED_SHEETS_[aff] || []).indexOf(id) < 0)
-    return {ok: false, error: 'That sheet is not linked to this club. Add it to LINKED_SHEETS_ in Code.gs.'};
+  if (linkedIds_(aff).indexOf(id) < 0)
+    return {ok: false, error: 'That sheet is not linked to this club. Add it under Club settings → Year → This year’s sheets.'};
   var key = null, cache = null;
   try {
     var edited = DriveApp.getFileById(id).getLastUpdated().getTime();
@@ -5188,7 +5229,7 @@ function formSuggest_(aff) {
     out.push({formId: id, title: form.getTitle(), url: form.getPublishedUrl(), from: from, responses: form.getResponses().length});
   };
   if (cfg.formId) { try { add(FormApp.openById(cfg.formId), 'The sign-up form'); } catch (e) {} }
-  (LINKED_SHEETS_[aff] || []).forEach(function (sid) {
+  linkedIds_(aff).forEach(function (sid) {
     try {
       var ss = SpreadsheetApp.openById(sid), fu = ss.getFormUrl();
       if (fu) add(FormApp.openByUrl(fu), ss.getName());

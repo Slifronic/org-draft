@@ -1,4 +1,4 @@
-# Org System — Fall 2026 setup
+# Org System setup
 
 The Org System replaces the old Hub. It runs at https://org.deanzapbl.com (also https://org-draft.vercel.app)
 (and on the chapter address). A walkthrough video is in

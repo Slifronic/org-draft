@@ -310,7 +310,7 @@ function rlPmPanel(t) {
   }).join('') + '</ul>' : '<p class="meta">Add initiatives above, then put people on them here.</p>') + '</div>';
   h += '<div class="fg"><p class="fl">Reach your team</p><div class="rowacts"><button class="qbtn" data-act="rlPmCopy" data-id="' + esc(t.id) + '">' + icon('members') + '<span>Copy names</span></button>' +
     '<a class="qbtn" href="mailto:?subject=' + subj + '&amp;body=' + encodeURIComponent('Hi ' + (names.map(function (n) { return n.split(' ')[0]; }).join(', ') || 'team') + ',\n\n') + '">' + icon('send') + '<span>Start an email</span></a></div>' +
-    '<p class="hint">Club messages and notifications are sent by officers. Paste the names into your team’s Discord thread or an email, or ask EBOD to message the team from the Org System.</p></div>';
+    '<p class="hint">Paste the names into your team’s Discord thread, or ask EBOD to message the team.</p></div>';
   return h + '</section>';
 }
 function rlPmSave(id, patch, okMsg) {
@@ -449,8 +449,8 @@ function rlEbodSync() {
 function rlEbodCard() {
   var rows = rlEbodRows(), saved = !M.cfg.ebod || !M.cfg.ebod.length ? 'default' : '';
   var dirty = JSON.stringify(rows) !== JSON.stringify((typeof ebod === 'function' ? ebod() : []).map(function (e) { return {name: e.name || '', pos: e.pos || ''}; }));
-  return '<form class="card form rlebod" data-act="rlEbodSave"><header><h3>Executive board</h3>' + (dirty ? '<span class="badge gold">Not saved yet</span>' : saved ? '<span class="badge">Fall 2026 default</span>' : '<span class="count">' + rows.length + '</span>') + '</header>' +
-    '<p class="meta">Titles decide who is President, a Vice President (any title with VP or Vice) or a Director. A name links to a member’s card when it is their roster name, or a first name only one member has.</p>' +
+  return '<form class="card form rlebod" data-act="rlEbodSave"><header><h3>Executive board</h3>' + (dirty ? '<span class="badge gold">Not saved yet</span>' : saved ? '<span class="badge">Built-in board</span>' : '<span class="count">' + rows.length + '</span>') + '</header>' +
+    '<p class="meta">Titles with VP or Vice count as Vice Presidents. Use roster names so they link.</p>' +
     '<div class="rlebl">' + rows.map(function (r, i) {
       var p = rlFind(r.name);
       return '<div class="rlebr" data-row="' + i + '"><input name="nm" maxlength="60" value="' + esc(r.name) + '" list="rlnames" aria-label="Name" placeholder="Name">' +
@@ -633,7 +633,7 @@ ACT_EXT.rlZoom = function (el, d) {
   var seed = function (s, store) {
     if (s.rlSeed) return;
     var who = function (n) { return s.people.filter(function (p) { return flat(p.name) === flat(n); })[0]; };
-    var cts = s.cfg.teams.filter(function (t) { return t.kind === 'consulting'; });
+    var cts = (s.cfg.teams || []).filter(function (t) { return t.kind === 'consulting'; });
     var home = cts.filter(function (t) { return (t.members || []).indexOf(s.member) > -1; })[0] || cts[2] || cts[0];
     if (home) {
       cts.forEach(function (t) {
@@ -679,7 +679,7 @@ ACT_EXT.rlZoom = function (el, d) {
     pl = pl || {};
     var allowed = {teamId: 1, initiatives: 1, assign: 1, stage: 1}, extra = Object.keys(pl).filter(function (k) { return !allowed[k]; });
     if (extra.length) return {ok: false, error: 'A PM can change initiatives, assignments and the stage only (not ' + extra.join(', ') + ').'};
-    var t = s.cfg.teams.filter(function (x) { return x && x.id === pl.teamId; })[0];
+    var t = (s.cfg.teams || []).filter(function (x) { return x && x.id === pl.teamId; })[0];
     if (!t || (t.kind || (t.track === 'c' ? 'consulting' : '')) !== 'consulting') return {ok: false, error: 'That client team was not found.'};
     if (!officer && !(t.pms || []).some(function (n) { return flat(n) === me; })) return {ok: false, error: 'Only a project manager of ' + (t.client || t.name) + ' can change it.'};
     var nt = JSON.parse(JSON.stringify(t)), txt = function (v) { return clean(v, 60).trim(); };
@@ -710,7 +710,7 @@ ACT_EXT.rlZoom = function (el, d) {
       if (['scope', 'research', 'deliver', 'done'].indexOf(pl.stage) < 0) return {ok: false, error: 'Unknown stage.'};
       s.cfg.consultStage = Object.assign({}, s.cfg.consultStage || {}); s.cfg.consultStage[t.id] = pl.stage;
     }
-    s.cfg.teams = s.cfg.teams.map(function (x) { return x === t ? nt : x; });
+    s.cfg.teams = (s.cfg.teams || []).map(function (x) { return x === t ? nt : x; });
     store();
     return {ok: true, team: nt, stage: (s.cfg.consultStage || {})[t.id] || 'scope'};
   };

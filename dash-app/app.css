@@ -704,7 +704,7 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
   .kpis{gap:10px}
   .kpi{padding:13px 14px}
   .kv{font-size:24px}
-  .kc{white-space:normal}
+  .kc{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .bento{grid-template-columns:minmax(0,1fr)}
   .bento .span2{grid-column:auto}
 }
@@ -1692,3 +1692,27 @@ p,.meta,.empty{text-wrap:pretty}
 .copied{color:var(--ok)!important}
 @media (prefers-reduced-motion:reduce){.kpi.bad::before,.nextup.soon .nd::after,.sk::after{animation:none}}
 [data-motion="calm"] .kpi.bad::before,[data-motion="calm"] .nextup.soon .nd::after,[data-motion="calm"] .sk::after{animation:none}
+
+/* ================= Club settings → Year (year.js) ================= */
+.yrgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start}
+.yrnow h3{font-size:26px;font-variant-numeric:tabular-nums}
+.yrline{color:var(--slate);margin:4px 0 14px;line-height:1.5}
+.yrchecks,.yroff,.yrpast{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.yrchecks li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--hair)}
+.yrchecks li:first-child{border-top:0}
+.yrchecks a{color:var(--ink);text-decoration:none;font-weight:600}
+.yrchecks a:hover{text-decoration:underline}
+.yrchecks li.ok a{color:var(--slate);font-weight:500}
+.yrc{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--rule);display:grid;place-items:center;flex:none}
+.yrc .ic{width:12px;height:12px}
+.yrchecks li.ok .yrc{background:var(--ok);border-color:var(--ok);color:var(--onfill)}
+.yrchecks li.wait .yrc{border-style:dashed}
+.yroff li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--hair);min-width:0}
+.yroff li:first-child{border-top:0}
+.yroff .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yradd{display:flex;gap:8px;margin-top:12px}
+.yradd input{flex:1;min-width:0}
+.yrpast li{display:flex;flex-direction:column;gap:2px;padding:9px 0;border-top:1px solid var(--hair)}
+.yrpast li:first-child{border-top:0}
+.yrpast span{color:var(--slate);font-size:13.5px}
+.yrpick{border:0;padding:0;margin:8px 0 6px;display:flex;flex-direction:column;gap:8px}

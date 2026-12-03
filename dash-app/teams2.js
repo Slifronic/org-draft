@@ -231,7 +231,7 @@ function t2choices() {
     return '<label class="fld"><span>' + ['1st', '2nd', '3rd'][i] + ' choice</span>' + t2sel('name="flc' + i + '"', [['', '—']].concat(evs), (cur.flc || [])[i] || '') + '</label>';
   };
   h += '<form class="card form t2prefs" data-act="t2prefSave"><header><h3>Your SFBLC choices</h3>' + (sent ? '<span class="badge ok">Sent ' + esc(ago(new Date(M.me.prefs.at).toISOString())) + '</span>' : '') + '</header>' +
-    '<p class="meta">Competing at ' + esc(info.name) + ' (' + esc(dates) + ', ' + esc(info.city) + ')? Rank the events you want. EBOD forms teams from these, up to ' + T2_PER_EVENT + ' per event, and confirms them. Open to everyone, whatever your track. Going without competing? Leave the events empty and fill in your room.</p>' +
+    '<p class="meta">Rank the ' + esc(info.name) + ' events you want; EBOD forms the teams. Going without competing? Leave events empty.</p>' +
     '<div class="t2row3">' + ev(0) + ev(1) + ev(2) + '</div>' +
     '<label class="fld"><span>Someone you would like on your team (optional)</span><input name="mate" maxlength="60" list="t2names" value="' + esc(cur.mate) + '" placeholder="Start typing a name" autocomplete="off"></label>' +
     '<label class="tick"><input type="checkbox" name="attend" data-t2c="attend"' + (cur.attend ? ' checked' : '') + '> I can be there ' + esc(dates) + '</label>' +
@@ -274,7 +274,7 @@ function t2clientCard() {
   /* Someone who never sent SFBLC choices is not taken to be going by ranking clients. */
   var fresh = !p.at && !(p.flc || []).length;
   return '<form class="card form t2clients" data-act="t2clientSave"><header><h3>Your client ranking</h3>' + (have ? '<span class="badge ok">Sent</span>' : '<span class="badge gold">Not sent yet</span>') + '</header>' +
-    '<p class="meta">Rank all ' + cl.length + ' clients, from the one you most want to work with to the one you least do. EBOD forms one team per client from these rankings, so there is no team to send in. Open to everyone, whatever your track.</p>' +
+    '<p class="meta">Rank all ' + cl.length + ' clients, favorite first. EBOD forms one team per client from these.</p>' +
     '<div class="t2cgrid">' + cl.map(function (_, i) {
       return '<label class="fld"><span>' + ordinalWord(i + 1) + ' choice</span>' + t2sel('name="c' + i + '"', [['', '—']].concat(cl), T2.clients[i]) + '</label>';
     }).join('') + '</div>' +
@@ -302,7 +302,7 @@ function t2formTeam() {
     var targets = d.kind === 'flc' ? M.events.map(function (e) { return [e, e]; }) : [['', 'No particular track']].concat((M.cfg.tracks || []).filter(function (t) { return t && t.label; }).map(function (t) { return [t.label, t.label]; }));
     if (!targets.some(function (t) { return t[0] === d.tgt; })) d.tgt = targets[0] ? targets[0][0] : '';
     h += '<form class="card form" data-act="t2rqSend"><header><h3>Form your own team</h3></header>' +
-      '<p class="meta">Already know who you want to compete with? Pick what the team is for, name it and list your teammates, then send it to EBOD. It becomes a team once EBOD has checked it for people already on a team, the size limits and names they cannot find. Consulting teams are not sent in: rank the clients you want on Client teams instead.</p>' +
+      '<p class="meta">Have teammates already? Name the team, list them and send it to EBOD to approve. For consulting, rank clients on Client teams instead.</p>' +
       '<div class="t2row3"><label class="fld"><span>Team for</span>' + t2sel('data-t2c="rqKind"', [['flc', 'SFBLC case competition'], ['other', 'A track (e.g. Polaris)']], d.kind) + '</label>' +
       '<label class="fld"><span>' + (d.kind === 'flc' ? 'Event' : 'Track') + '</span>' + t2sel('name="tgt"', targets, d.tgt) + '</label>' +
       '<label class="fld"><span>Team name (optional)</span><input name="nm" maxlength="60" value="' + esc(d.nm) + '" placeholder="' + (d.kind === 'flc' ? 'e.g. Finance Fours' : 'Your team’s name') + '"></label></div>' +
@@ -436,7 +436,7 @@ function t2roomsView() {
   if (needs.length) h += '<p class="meta t2groups"><span>' + ['w', 'm', 'x'].filter(function (g) { return count[g]; }).map(function (g) {
     return esc(T2_GROUP[g]) + ': ' + count[g] + ' → at least ' + plural(Math.ceil(count[g] / cap), 'room');
   }).join(' · ') + (count[''] ? ' · <b class="t2warn">' + count[''] + ' did not choose a group</b>' : '') + '</span></p>';
-  h += '<p class="note">Forming rooms keeps each room to one rooming group, keeps requested roommates together where they fit, and packs rooms so as few as possible are booked. Rooms sync with the SFBLC master sheet’s Rooming Assignments both ways; the sheet has room for 4 people a room.</p>';
+  h += '<p class="note">Rooms keep rooming groups and requested roommates together, in as few rooms as possible (4 a room). They sync with the master sheet.</p>';
   if (waiting.length) h += '<section class="card"><header><h3>Not in a room yet</h3><span class="count">' + waiting.length + '</span></header><div class="chips">' + waiting.map(function (p) {
     return '<button class="chip tone-ink" data-act="profile" data-key="' + esc(p.key) + '">' + esc(p.name) + ' <em>' + esc(T2_GROUP[p.prefs.group] || 'no group') + '</em></button>';
   }).join('') + '</div></section>';
@@ -557,7 +557,7 @@ function t2reqAdmin() {
   var list = (T2.reqs || []).slice().sort(function (a, b) { var o = {pending: 0, returned: 1, approved: 2}; return (o[a.status] - o[b.status]) || String(b.at).localeCompare(String(a.at)); });
   var waiting = t2waiting().length;
   var h = '<section class="card t2self"><ul class="autos"><li><label class="switch"><input type="checkbox" data-t2c="selfTeams"' + (t2selfTeams() ? ' checked' : '') + '><i></i></label><div><p class="tt">Members form their own teams</p>' +
-    '<p class="meta">They send a team in for review from Teams → Form a team. Approving turns a request into a team: consulting members join that client’s team; SFBLC and track requests become new teams.</p></div></li></ul></section>';
+    '<p class="meta">Members send these from Teams → Form a team. Approving one makes it a team.</p></div></li></ul></section>';
   h += '<section class="toolbar"><p class="meta">' + (T2.reqs === null ? 'Reading requests…' : list.length ? plural(waiting, 'request') + ' waiting for review' : 'Nothing sent in yet') + '</p><span class="grow"></span>' +
     '<button class="btn sm ghost" data-act="t2rqRefresh">Check for new requests</button></section>';
   if (T2.reqErr) h += '<div class="note warn">' + esc(T2.reqErr) + '</div>';
@@ -657,7 +657,7 @@ VIEWS.consulting = function (sub) {
 function t2consultCards() {
   var teams = M.teams.filter(function (t) { return t2kind(t) === 'consulting'; }), st = M.cfg.consultStage || {};
   var mine = teams.filter(function (t) { return t2on(t, M.me.name); });
-  var h = '<p class="lede">Student analysts on real Bay Area organizations: each client team has two PMs and splits into initiatives, and presents at the Consulting Division Showcase and the State Consulting Competition.</p>';
+  var h = '<p class="lede">Client teams work for real Bay Area organizations, led by two PMs.</p>';
   if (!teams.length) return h + empty('No client teams yet', M.officer ? 'Set up one team per client and place members by their client rankings.' : 'EBOD forms one team per client from everyone’s rankings.', M.officer ? '<a class="btn" href="#consulting/edit">Set up client teams</a>' : '') + t2otherCards();
   h += '<div class="bento">' + mine.concat(teams.filter(function (t) { return mine.indexOf(t) < 0; })).map(function (t) {
     var stage = st[t.id] || 'scope', si = STAGES.map(function (x) { return x[0]; }).indexOf(stage);

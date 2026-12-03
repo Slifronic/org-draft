@@ -111,6 +111,8 @@ function parseHash() {
   if (qi > -1) { h.slice(qi + 1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); }); h = h.slice(0, qi); }
   var parts = h.split('/'), v = parts[0] || 'overview';
   if (v === 'inbox') v = 'messages';
+  /* Screens folded into another one (nav.js) open as its sub-tab. */
+  if (typeof FOLD !== 'undefined' && FOLD[v]) { parts = [FOLD[v][0], FOLD[v][1]]; v = parts[0]; }
   if (!NAV.some(function (n) { return n.id === v && (!n.officer || !M || M.officer); })) v = 'overview';
   return {view: v, sub: parts[1] || '', q: q};
 }
@@ -491,13 +493,13 @@ var RUN = {
       if (Array.isArray(st[k]) ? !(cur && cur.length) : !cur) ch[k] = st[k];
     });
     if (!Object.keys(ch).length) return toast('The SFBLC schedule and checklist are already set up.');
-    saveCfg(ch, 'SFBLC 2026 starter loaded. Add times as CAPBL sends them.');
+    saveCfg(ch, sfInfo().name + ' starter loaded. Add times as CAPBL sends them.');
   },
   fixEvents: function () {
     var off = M.events.filter(function (e) { return SFBLC.events.indexOf(e) < 0; });
-    confirmSheet('Use the SFBLC 2026 event list?', 'Events become ' + SFBLC.events.join(', ') + '. ' +
+    confirmSheet('Use the ' + sfInfo().name + ' event list?', 'Events become ' + SFBLC.events.join(', ') + '. ' +
       (off.length ? off.join(' and ') + ' go away; members who ranked ' + (off.length === 1 ? 'it' : 'them') + ' keep their other choices.' : ''), 'Update the events', function () {
-      saveCfg({flcEvents: SFBLC.events.slice()}, 'Events updated for SFBLC 2026.');
+      saveCfg({flcEvents: SFBLC.events.slice()}, 'Events updated for ' + sfInfo().name + '.');
     });
   },
   composeReg: function () { var t = TEMPLATES[0]; compose({title: t[1], body: t[2], target: JSON.parse(JSON.stringify(t[3])), url: t[4], email: true}); },

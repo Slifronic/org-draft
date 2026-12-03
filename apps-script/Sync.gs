@@ -49,12 +49,18 @@ var SYNC_SHEETS_ = {discord: ['records'], tickets: ['attendance', 'records'], at
                     teams: ['master'], rooms: ['master'], itinerary: ['master'], rides: ['rides']};
 /* A club's sheets: the fixed ones above, plus the carpool sheet once an officer
    makes it from the Carpools tab (its id is kept on the club record). */
+/* The attendance and SFBLC master sheets above are 2026–27's. In any other
+   club year (cfg.year) only the bot's Records sheet stays, and this year's
+   copies come from Club settings → Year (cfg.yearSheets), so the sync never
+   writes into last year's sheets. */
 function syncIds_(aff) {
-  var base = SYNC_[aff], rf = (clubCfg_(aff) || {}).rideForm, out = {};
-  if (!base && !(rf && rf.sheetId)) return null;
-  Object.keys(base || {}).forEach(function (k) { out[k] = base[k]; });
+  var cfg = clubCfg_(aff) || {}, base = SYNC_[aff] || {}, rf = cfg.rideForm, own = yearSheets_(cfg), out = {};
+  var y26 = !cfg.year || cfg.year === '2026–27';
+  Object.keys(base).forEach(function (k) { if (k === 'records' || y26) out[k] = base[k]; });
+  if (own.attendance) out.attendance = own.attendance;
+  if (own.master) out.master = own.master;
   if (rf && rf.sheetId) out.rides = rf.sheetId;
-  return out;
+  return Object.keys(out).length ? out : null;
 }
 var SYNC_TRIGGER_V_ = '2';
 
@@ -1061,7 +1067,7 @@ function syncAction_(action, payload, aff, id, email) {
               triggers: !!props.getProperty('syncTriggers')};
     }
     case 'syncNow': {
-      if (!SYNC_[aff]) return {ok: false, error: 'This club has no linked sheets.'};
+      if (!syncIds_(aff)) return {ok: false, error: 'This club has no linked sheets.'};
       try { syncInstall_(); } catch (e) {}
       var r = syncRun_(aff, null, 'Sync now');
       return {ok: r.ok, ran: r.ran, errors: r.errors, error: r.errors && r.errors.length ? r.errors.join('; ') : r.error};

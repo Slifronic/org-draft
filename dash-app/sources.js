@@ -25,34 +25,39 @@ var SFMASTER = '1oKlEes6653hEO8pJj2sExZzAI1daXZLVRCMaDWQtVJY';
    tags: {const} always; {col, when, tag: '… {v}'} from a cell; {top: [cols], when, tag: '… {h}'}
    from whichever column's cell matches; count: add up across rows and tabs. */
 var SOURCES = [
-  {id: 'sf-teams', label: 'SFBLC Master Sheet · Teams', sheet: SFMASTER, tabs: ['Teams'], cols: ['#0', '#1', 'person'], persons: 'person',
+  {id: 'sf-teams', year: '2026–27', slot: 'master', label: 'SFBLC Master Sheet · Teams', sheet: SFMASTER, tabs: ['Teams'], cols: ['#0', '#1', 'person'], persons: 'person',
    tags: [{col: '#1', tag: 'Master sheet · {v}'}, {col: '#0', when: /false/i, tag: 'SFBLC team not confirmed'}], imports: 'teams',
    about: 'Confirmed SFBLC teams, matched against Blue Panda'},
-  {id: 'sf-rooms', label: 'SFBLC Master Sheet · Rooming', sheet: SFMASTER, tabs: ['Rooming Assignments'], cols: ['room #', 'gender', 'room type', 'person'], persons: 'person',
+  {id: 'sf-rooms', year: '2026–27', slot: 'master', label: 'SFBLC Master Sheet · Rooming', sheet: SFMASTER, tabs: ['Rooming Assignments'], cols: ['room #', 'gender', 'room type', 'person'], persons: 'person',
    tags: [{col: 'room #', tag: 'Room {v}'}], imports: 'rooms', about: 'Hotel rooms and roommates'},
-  {id: 'sf-itin', label: 'SFBLC Master Sheet · Itinerary', sheet: SFMASTER, tabs: ['Itinerary'], cols: ['date', 'time', 'activity', 'notes'], imports: 'schedule',
+  {id: 'sf-itin', year: '2026–27', slot: 'master', label: 'SFBLC Master Sheet · Itinerary', sheet: SFMASTER, tabs: ['Itinerary'], cols: ['date', 'time', 'activity', 'notes'], imports: 'schedule',
    about: 'The conference itinerary, for the SFBLC schedule'},
   {id: 'discord', label: 'Discord · PBL Verify Records', sheet: '19xazg1JCkQl-JJADMmgZqKfx0l35u1uNPct33MPcq8E', tabs: ['Verified members'], cols: ['name', 'major'], name: 'name',
    tags: [{const: 'Discord verified'}, {col: 'major', tag: 'Major · {v}'}], about: 'Who verified on the Discord server, and their major'},
-  {id: 'attendance', label: 'Fall 26’ Attendance', sheet: '11epr7XrJQbhJwWWnVH9pUsHlMZAx3XoUzjmYjVr5p3A', tabs: ['*'], cols: ['first', 'last', 'attendance', 'bus casual'], name: ['first', 'last'],
+  {id: 'attendance', year: '2026–27', slot: 'attendance', label: 'Fall 26’ Attendance', sheet: '11epr7XrJQbhJwWWnVH9pUsHlMZAx3XoUzjmYjVr5p3A', tabs: ['*'], cols: ['first', 'last', 'attendance', 'bus casual'], name: ['first', 'last'],
    tags: [{col: 'attendance', when: /unexcused\s*abs/i, tag: 'Unexcused absence', count: 1}, {col: 'attendance', when: /unexcused\s*late/i, tag: 'Unexcused late', count: 1},
           {col: 'attendance', when: /^\s*excused/i, tag: 'Excused (late or absent)', count: 1}, {col: 'bus casual', when: /^(true|x|yes|y|1)$/i, tag: 'Not in business casual', count: 1}],
    about: 'Meeting-by-meeting attendance the Discord tickets feed'},
-  {id: 'signup', label: 'De Anza PBL sign-up (responses)', sheet: '1NTWldqi2UpApSSo7jbZ8wNMBlQ45oU_zPNiEYsnyMgY', tabs: ['#first'], cols: ['full name', 'org lead'], name: 'full name',
+  {id: 'signup', year: '2026–27', slot: 'signup', label: 'De Anza PBL sign-up (responses)', sheet: '1NTWldqi2UpApSSo7jbZ8wNMBlQ45oU_zPNiEYsnyMgY', tabs: ['#first'], cols: ['full name', 'org lead'], name: 'full name',
    tags: [{col: 'org lead', when: /^\s*y/i, tag: 'Org Lead interest'}], about: 'The fall sign-up form'},
-  {id: 'track', label: 'Fall 26 Track Interest Form', sheet: '1pOsiOmbX9yYzhFoMyLbLZD1p05cMoL3jqvvtWu4fNiA', tabs: ['#first'], cols: ['email', 'first', 'last', 'top choice', 'orkizz', 'chroma', 'habitat', 'skycampus', 'ecology'],
+  {id: 'track', year: '2026–27', slot: 'track', label: 'Fall 26 Track Interest Form', sheet: '1pOsiOmbX9yYzhFoMyLbLZD1p05cMoL3jqvvtWu4fNiA', tabs: ['#first'], cols: ['email', 'first', 'last', 'top choice', 'orkizz', 'chroma', 'habitat', 'skycampus', 'ecology'],
    name: ['first', 'last'], email: 'email',
    tags: [{col: 'top choice', tag: 'Prefers {v}'}, {top: ['orkizz', 'chroma', 'habitat', 'skycampus', 'ecology'], when: /^\s*1/, tag: '1st client pick · {h}'}],
    about: 'Track and consulting client rankings'},
-  {id: 'reenroll', label: 'Fall 26’ IM Re-enrollment', sheet: '1aejSol5F1hHqUY0WlfK9UrNcaIh_Vp0TSaMwC5KYsB8', tabs: ['#first'], cols: ['email', 'first', 'last', 'consulting or flc'], name: ['first', 'last'], email: 'email',
+  {id: 'reenroll', year: '2026–27', slot: 'reenroll', label: 'Fall 26’ IM Re-enrollment', sheet: '1aejSol5F1hHqUY0WlfK9UrNcaIh_Vp0TSaMwC5KYsB8', tabs: ['#first'], cols: ['email', 'first', 'last', 'consulting or flc'], name: ['first', 'last'], email: 'email',
    tags: [{const: 'Returning IM'}], about: 'Returning members who re-enrolled'},
-  {id: 'winter-dues', label: 'Winter IM master sheet · dues', sheet: '1GAULwXMwynTCfAaFv1G5tJo5zdoEqDPTfzRRMg5UTSQ', tabs: ['#first'], cols: ['email', 'first', 'last', 'member dues'], name: ['first', 'last'], email: 'email',
+  {id: 'winter-dues', year: '2026–27', label: 'Winter IM master sheet · dues', sheet: '1GAULwXMwynTCfAaFv1G5tJo5zdoEqDPTfzRRMg5UTSQ', tabs: ['#first'], cols: ['email', 'first', 'last', 'member dues'], name: ['first', 'last'], email: 'email',
    tags: [{col: 'member dues', when: /not/i, tag: 'Dues not paid (Winter)'}, {col: 'member dues', when: /^\s*paid/i, tag: 'Dues paid (Winter)'}], off: true,
    about: 'The latest sheet with a dues column (Winter 2026)'}
 ];
 
 var LINKED = {tags: {}, emails: {}, status: {}, data: {}, errs: {}, loading: false};
-function sourceOn(s) { var o = (M.cfg.tagSources || {})[s.id]; return o === undefined ? !s.off : !!o; }
+/* This year's copy of a yearly sheet: officers paste it under Club settings → Year
+   (cfg.yearSheets[slot]); the columns are read the same way, so a copied form or
+   sheet keeps working. A sheet from another year is off until one is given. */
+var YEAR_SLOTS = [['attendance', 'Attendance sheet'], ['master', 'SFBLC master sheet'], ['signup', 'Sign-up responses'], ['track', 'Track interest responses'], ['reenroll', 'Re-enrollment responses']];
+function srcSheet(s) { var own = s.slot && (M.cfg.yearSheets || {})[s.slot]; return own || (!s.year || s.year === clubYear() ? s.sheet : ''); }
+function sourceOn(s) { var o = (M.cfg.tagSources || {})[s.id]; return !!srcSheet(s) && (o === undefined ? !s.off : !!o); }
 
 /* Which person a name in someone else's sheet means. */
 function personByName(raw) {
@@ -139,7 +144,7 @@ function loadLinked() {
   } catch (e) {}
   LINKED.loading = true;
   return Promise.all(on.map(function (s) {
-    return call('linkedRead', {sheetId: s.sheet, tabs: s.tabs, cols: s.cols}).then(function (r) {
+    return call('linkedRead', {sheetId: srcSheet(s), tabs: s.tabs, cols: s.cols}).then(function (r) {
       if (!(r && r.ok)) { LINKED.errs[s.id] = (r && r.error) || (M.msgsReady ? 'The backend did not answer.' : 'Needs the backend update.'); return; }
       r.readAt = Date.now();
       LINKED.data[s.id] = r;
@@ -163,7 +168,7 @@ function eventFor(raw) {
 function sheetData(id) {
   var s = SOURCES.filter(function (x) { return x.id === id; })[0];
   if (LINKED.data[id]) return Promise.resolve(LINKED.data[id]);
-  return call('linkedRead', {sheetId: s.sheet, tabs: s.tabs, cols: s.cols}).then(function (r) { if (r && r.ok) LINKED.data[id] = r; return r; });
+  return call('linkedRead', {sheetId: srcSheet(s), tabs: s.tabs, cols: s.cols}).then(function (r) { if (r && r.ok) LINKED.data[id] = r; return r; });
 }
 var IMPORT = {
   teams: function () {
@@ -245,10 +250,10 @@ function tagSourcesCard() {
     return '<li><label class="switch"><input type="checkbox" data-act="srcToggle" data-id="' + s.id + '"' + (on ? ' checked' : '') + '><i></i></label>' +
       '<div><p class="tt">' + esc(s.label) + '</p><p class="meta">' + esc(s.about) + '</p><p class="meta' + (st && st.error ? ' bad' : '') + '">' + esc(line) + '</p>' +
       '<div class="rowacts">' + (s.imports ? '<button class="btn sm ghost" data-act="importSheet" data-what="' + s.imports + '">Import ' + ({teams: 'teams', rooms: 'rooms', schedule: 'itinerary'})[s.imports] + '</button>' : '') +
-      '<a class="btn sm ghost" href="https://docs.google.com/spreadsheets/d/' + esc(s.sheet) + '/edit" target="_blank" rel="noopener">Open sheet</a></div></div></li>';
+      (srcSheet(s) ? '<a class="btn sm ghost" href="https://docs.google.com/spreadsheets/d/' + esc(srcSheet(s)) + '/edit" target="_blank" rel="noopener">Open sheet</a>' : '<a class="btn sm ghost" href="#club/year">Add this year’s sheet</a>') + '</div></div></li>';
   }).join('');
   return '<section class="card" id="sources"><header><h3>Linked sheets &amp; Discord</h3><button class="btn sm ghost" data-act="srcReload">Read again</button></header>' +
-    '<p class="meta">Tags from the chapter’s other sheets, matched to members by email or name. They appear under “From Drive &amp; Discord” on Members and only officers ever see them. The Discord bot writes its records to the Verify Records and Fall 26’ Attendance sheets.</p>' +
+    '<p class="meta">Tags from the chapter’s other sheets, matched by email or name. Officers only. This year’s copies go under Club settings → Year.</p>' +
     '<ul class="autos">' + rows + '</ul></section>';
 }
 
@@ -310,7 +315,7 @@ function syncCard() {
   var s = SYNC.status, e = SYNC.err.status;
   var h = '<section class="card" id="sync"><header><h3>Sheets &amp; Discord sync</h3>' + (s ? '<span class="count">' + (s.linked ? 'Linked' : 'Not linked') + '</span>' : '') +
     '<button class="btn sm" data-act="syncNow"' + (s && s.linked && !SYNC.busy ? '' : ' disabled') + '>' + (SYNC.busy ? 'Syncing…' : 'Sync now') + '</button></header>' +
-    '<p class="meta">Syncs the attendance sheet’s meeting tabs, the Discord bot’s tickets, SFBLC teams, rooms and itinerary on the master sheet, and verified Discord profiles.</p>';
+    '<p class="meta">Attendance, the bot’s tickets, SFBLC teams, rooms and itinerary, and Discord profiles.</p>';
   if (!s) return h + '<p class="meta' + (e ? ' bad' : '') + '">' + esc(e || 'Reading…') + '</p></section>';
   if (!s.linked) return h + '<p class="mb sm">This club has no linked sheets, so nothing syncs yet.</p></section>';
   var counts = s.counts || {}, keys = Object.keys(SYNC_DOMAINS).filter(function (k) { return counts[k] != null; })
@@ -357,7 +362,7 @@ function discordCard() {
   if (!list) return h + '</header><p class="meta' + (e ? ' bad' : '') + '">' + esc(e || 'Reading…') + '</p></section>';
   var open = list.filter(function (x) { return !x.member && x.by !== 'none'; }), linked = list.filter(function (x) { return x.member; }), none = list.filter(function (x) { return !x.member && x.by === 'none'; });
   h += '<span class="count">' + linked.length + ' linked, ' + open.length + ' to check</span></header>' +
-    '<p class="meta">Everyone who verified with the PBL Verify bot. Names that match the roster link on their own; pick the member for the rest. A link set here is never redone by the name match.</p>';
+    '<p class="meta">Everyone who verified with the PBL Verify bot. Pick the member for any name that did not match.</p>';
   if (!list.length) return h + empty('No verified profiles yet', 'They appear once members verify on the Discord server and the sync runs.') + '</section>';
   if (open.length) h += '<ul class="inbox">' + open.map(function (x) {
     return '<li><div class="mh"><p class="mt">' + esc(x.name || x.username) + '</p><span class="ma">@' + esc(x.username) + '</span></div>' + (x.major ? '<p class="meta">' + esc(x.major) + '</p>' : '') + discordPick(x) + '</li>';
@@ -387,12 +392,12 @@ CHANGE_EXT.discLink = function (el, d, v) {
 
 /* ---------- the demo's version of those sheets ---------- */
 function demoLinked(pl, s) {
-  var src = SOURCES.filter(function (x) { return x.sheet === pl.sheetId && JSON.stringify(x.tabs) === JSON.stringify(pl.tabs); })[0];
+  var src = SOURCES.filter(function (x) { return (x.sheet === pl.sheetId || srcSheet(x) === pl.sheetId) && JSON.stringify(x.tabs) === JSON.stringify(pl.tabs); })[0];
   if (!src) return {ok: false, error: 'Not in the demo.'};
   var ppl = s.people, going = ppl.filter(function (p) { return p.prefs && p.prefs.attend; });
   var T = function (name, headers, rows, idx) { return {name: name, headers: headers, idx: idx || headers.map(function (h, i) { return i; }), rows: rows}; };
   var tabs;
-  if (src.id === 'sf-teams') tabs = [T('Teams', ['#0', '#1', 'Person 1', 'Person 2', 'Person 3', 'Person 4'], s.cfg.teams.filter(function (t) { return t.kind === 'flc'; }).map(function (t, i) {
+  if (src.id === 'sf-teams') tabs = [T('Teams', ['#0', '#1', 'Person 1', 'Person 2', 'Person 3', 'Person 4'], (s.cfg.teams || []).filter(function (t) { return t.kind === 'flc'; }).map(function (t, i) {
     return [i % 5 === 3 ? 'FALSE' : 'TRUE', t.event === 'Entrepreneurship Pitch' ? 'Pitch' : t.event].concat(t.members.concat(['', '', '', '']).slice(0, 4)); }), [0, 1, 2, 3, 4, 5])];
   else if (src.id === 'sf-rooms') {
     var rows = [];

@@ -61,7 +61,7 @@ function today() { return isoDay(new Date()); }
    (schedule, workshops, socials), the competition agenda and the case prompts
    were still to come, so the starter schedule is days without times, marked
    tentative, for EBOD to fill in. */
-var SFBLC = {
+var SFBLC_2026 = {
   info: {name: 'SFBLC 2026', full: 'State Fall Business Leadership Conference', start: '2026-11-13', end: '2026-11-15',
          venue: 'Hilton Garden Inn San Francisco/Oakland Bay Bridge', city: 'Emeryville, CA', site: 'https://capbl.org',
          note: 'Each event’s guidelines and rating sheet are linked under Events. For anything CAPBL changes, check capbl.org.'},
@@ -112,11 +112,51 @@ var SFBLC = {
         {id: 'r-8', title: 'Be prepared', text: 'Get to the check-in table 15 minutes early.'}
       ],
       sfRadius: {img: '/media/sfblc-radius.png', caption: 'The walking radius around the hotel, from orientation.'},
-      sfInfo: {caps: SFBLC.caps},
+      sfInfo: {caps: SFBLC_2026.caps},
       sfAuto: {on: false, dayBefore: true, hourBefore: true, checklist: true, teams: true}
     };
   }
 };
+
+/* ---------- the club year: July to June ----------
+   Everything dated above (SFBLC 2026, the Fall 26 season, the 2026 board) is
+   the 2026–27 year's. A club on another year (cfg.year, set by Club settings →
+   Year → Start a new year) gets a blank SFBLC that officers fill in, so last
+   year's dates never show as this year's. */
+var BASE_YEAR = '2026–27';
+var SFBLC = SFBLC_2026;
+function clubYearOf(day) { var d = parseDay(day || today()) || new Date(), y = d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); return y + '–' + String(y + 1).slice(2); }
+function clubYear(cfg) { cfg = cfg || (typeof M !== 'undefined' && M && M.cfg) || {}; return cfg.year || clubYearOf(today()); }
+function yearFirst(label) { return +String(label || clubYear()).slice(0, 4); }
+function nextYear(label) { var y = yearFirst(label) + 1; return y + '–' + String(y + 1).slice(2); }
+function inYear(day, label) { var y = yearFirst(label); return !!day && String(day) >= y + '-07-01' && String(day) <= (y + 1) + '-06-30'; }
+function baseYear(cfg) { return clubYear(cfg) === BASE_YEAR; }
+function applyYear(cfg) {
+  if (baseYear(cfg)) { SFBLC = SFBLC_2026; return; }
+  var b = SFBLC_2026, y = yearFirst(clubYear(cfg));
+  SFBLC = {
+    info: {name: 'SFBLC ' + y, full: b.info.full, site: b.info.site, note: b.info.note},
+    events: (cfg.flcEvents && cfg.flcEvents.length) ? cfg.flcEvents.slice() : b.events.slice(),
+    caps: b.caps, eventNote: b.eventNote, rubrics: {},
+    /* Last year's checklist and rules as a start, without its dates, hotel or map. */
+    starter: function () {
+      var st = b.starter(), i = sfInfo(), days = [];
+      for (var d = parseDay(i.start), e = parseDay(i.end || i.start); d && e && d <= e && days.length < 5; d.setDate(d.getDate() + 1)) days.push(isoDay(d));
+      st.sfSchedule = days.map(function (day, n) {
+        var t = n === 0 ? 'Arrive, check in and opening session' : n === days.length - 1 ? 'Awards and closing, then home' : 'Competition day';
+        return {id: 's-' + n, date: day, start: '', end: '', title: t, where: i.venue || '', kind: n && n < days.length - 1 ? 'comp' : 'general', tentative: true, 'for': {tags: ['sfblc']}};
+      });
+      var due = days.length ? isoDay(new Date(parseDay(days[0]).getTime() - 864e5)) : '';
+      st.sfChecklist.forEach(function (c) { if (c.due) c.due = due; });
+      st.sfRules = st.sfRules.filter(function (r) { return !/Curfew|Radius|Budget/.test(r.title); });
+      delete st.sfRadius;
+      return st;
+    }
+  };
+}
+/* The conference has dates set for this year, and they have not passed. */
+function sfSet() { return !!sfInfo().start; }
+function sfLive() { return sfSet() && !sfOver(); }
 
 /* ---------- talking to the backend ---------- */
 function creds() {
@@ -221,6 +261,7 @@ function capFor(cfg, ev) {
 
 function build(raw) {
   var all = raw.all || {}, cfg = all.config || {};
+  applyYear(cfg);
   var officer = RANK[all.role] >= RANK.admin;
   var byKey = {};
   var person = function (name) {
@@ -474,21 +515,24 @@ function gaps() {
 
   /* After SFBLC the event list, teams, rooms, schedule and reminders are a
      record, not work: only the chapter-wide gaps below stay. */
-  var season = !sfOver();
+  /* July has come and the club is still on last year: everything dated stays last year's until an officer starts the new one. */
+  if (M.officer && clubYearOf(today()) !== clubYear())
+    add('high', 'Start ' + clubYearOf(today()), 'The club is still on ' + clubYear() + '. Its dates, teams and homework stay up until you start the new year.', {label: 'Start it', go: 'club/year'});
+  var season = sfLive();
   if (season) {
   var evs = M.events, off = evs.filter(function (e) { return SFBLC.events.indexOf(e) < 0; });
   var miss = SFBLC.events.filter(function (e) { return evs.indexOf(e) < 0; });
   if (off.length || miss.length)
-    add('high', 'The event list does not match SFBLC 2026',
+    add('high', 'The event list does not match ' + sfInfo().name,
         (off.length ? off.join(', ') + (off.length === 1 ? ' is' : ' are') + ' not offered this year. ' : '') +
         (miss.length ? miss.join(', ') + (miss.length === 1 ? ' is' : ' are') + ' missing, so nobody can rank or be placed in ' + (miss.length === 1 ? 'it' : 'them') + '.' : ''),
-        {label: 'Use the SFBLC 2026 events', run: 'fixEvents'});
+        {label: 'Use the ' + sfInfo().name + ' events', run: 'fixEvents'});
 
   var reg = sf('sfChecklist').filter(function (c) { return /regist/i.test(c.label); })[0];
-  var dl = reg && reg.due ? daysTo(reg.due) : daysTo('2026-10-30');
+  var dl = reg && reg.due ? daysTo(reg.due) : baseYear() ? daysTo('2026-10-30') : null;
   if (dl !== null && dl >= 0 && dl <= 7) {
     var doneN = reg ? (M.done[reg.id] || []).length : 0;
-    add('high', 'Late registration closes ' + (dl === 0 ? 'today' : dl === 1 ? 'tomorrow' : 'in ' + dl + ' days') + ' (Fri Oct 30, 5 pm)',
+    add('high', 'Late registration closes ' + (dl === 0 ? 'today' : dl === 1 ? 'tomorrow' : 'in ' + dl + ' days') + (reg && reg.due ? ' (' + fmtDay(reg.due) + ')' : ' (Fri Oct 30, 5 pm)'),
         going.length + ' members plan to go' + (reg ? ', ' + doneN + ' have ticked "Registered"' : '') + '. Housing is only while it lasts.',
         {label: 'Remind them', run: 'composeReg'});
   }
@@ -612,6 +656,7 @@ function calEvents(mineOnly) {
     out.push({id: e.id, title: e.title, date: e.date, time: e.time || '', where: e.where || '', src: 'club', cat: e.cat, ebod: !!e.ebod});
   });
   SEASON.forEach(function (e) {
+    if (!inYear(e.date)) return;
     /* A hidden season date stays on officers' calendars (marked), so they can show it again from there. */
     if ((off[e.id] && !M.officer) || out.some(function (x) { return x.date === e.date && flat(x.title).indexOf(flat(e.title).slice(0, 8)) > -1; })) return;
     out.push(Object.assign({src: 'season', hidden: !!off[e.id]}, e));

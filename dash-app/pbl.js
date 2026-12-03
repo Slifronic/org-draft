@@ -12,7 +12,8 @@ var EBOD_DEFAULT = [
   {name: 'Bryant', pos: 'VP of Communications'}, {name: 'Elena', pos: 'Director'}, {name: 'Angelo', pos: 'Director'},
   {name: 'Lehem', pos: 'Director'}, {name: 'Emmanuel', pos: 'Director'}, {name: 'Timothy', pos: 'Director'}
 ];
-function ebod() { return (M.cfg.ebod && M.cfg.ebod.length) ? M.cfg.ebod : EBOD_DEFAULT; }
+/* The 2026–27 board is only the default in its own year; a new year starts with the board officers enter. */
+function ebod() { return (M.cfg.ebod && M.cfg.ebod.length) ? M.cfg.ebod : baseYear() ? EBOD_DEFAULT : []; }
 var DISCORD = 'https://discord.gg/w7zap3SfUm';
 
 /* The member contract, in its own words where it sets a number. */
@@ -112,7 +113,7 @@ VIEWS.standing = function () {
           : '<p class="meta"><span class="badge ' + (x.status === 'approved' ? 'ok' : '') + '">' + esc(x.status === 'approved' ? 'Approved' : 'Declined') + '</span> ' + esc(x.by || '') + '</p>') + '</li>';
     }).join('') + '</ul>' : empty('No requests', 'Members ask from the Homework tab, at least 3 days before the due date.')) + '</section>';
   h += '<section class="card"><header><h3>The contract</h3></header><ul class="rules">' + ['absences', 'late', 'extension', 'notice', 'conduct'].map(function (k) { return '<li>' + esc(CONTRACT[k]) + '</li>'; }).join('') + '</ul>' +
-    '<p class="meta">Excused absences live on the Discord attendance tickets and the Fall 26’ Attendance sheet; check them before acting on a streak.</p></section>';
+    '<p class="meta">Check excused absences on the Discord tickets and attendance sheet before acting on a streak.</p></section>';
   h += '</div>';
   return h;
 };
@@ -190,7 +191,7 @@ var STAGES = [['scope', 'Intake & scoping'], ['research', 'Research & analysis']
 VIEWS.consulting = function () {
   var teams = M.teams.filter(function (t) { return t.kind === 'consulting'; }), st = M.cfg.consultStage || {};
   var mine = teams.filter(function (t) { return (t.members || []).some(function (m) { return flat(m) === M.me.key; }); });
-  var h = '<p class="lede">Student analysts on real Bay Area organizations: each client team has two PMs and splits into initiatives, and presents at the Consulting Division Showcase and the State Consulting Competition.</p>';
+  var h = '<p class="lede">Client teams work for real Bay Area organizations, led by two PMs.</p>';
   if (!teams.length) return h + empty('No client teams yet', 'Officers set client teams up under Consulting.', M.officer ? '<a class="btn" href="/teams">Set up client teams</a>' : '');
   h += '<div class="bento">' + mine.concat(teams.filter(function (t) { return mine.indexOf(t) < 0; })).map(function (t) {
     var stage = st[t.id] || 'scope', si = STAGES.map(function (x) { return x[0]; }).indexOf(stage);
@@ -250,7 +251,12 @@ var SEASON_COMP = [
 ];
 /* The season as officers keep it (cfg.sfSeason), starting from the list above. */
 function sfSeason() {
-  return (M.cfg.sfSeason && M.cfg.sfSeason.length) ? M.cfg.sfSeason : SEASON_COMP.map(function (c) { return Object.assign({id: c.key}, c); });
+  if (M.cfg.sfSeason && M.cfg.sfSeason.length) return M.cfg.sfSeason;
+  var y = yearFirst(), list = baseYear() ? SEASON_COMP : [
+    {key: 'sfblc', name: 'SFBLC ' + y, full: 'State Fall Business Leadership Conference', when: 'Fall ' + y + ' · date from CAPBL', where: 'California'},
+    {key: 'sblc', name: 'SBLC ' + (y + 1), full: 'State Business Leadership Conference', when: 'Spring ' + (y + 1) + ' · date from CAPBL', where: 'California', note: SEASON_COMP[1].note},
+    {key: 'nlc', name: 'NLC ' + (y + 1), full: 'National Leadership Conference', when: 'Summer ' + (y + 1) + ' · date from FBLA', where: 'TBA', note: SEASON_COMP[2].note}];
+  return list.map(function (c) { return Object.assign({id: c.key}, c); });
 }
 function seasonStrip() {
   var list = sfSeason();

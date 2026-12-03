@@ -166,7 +166,7 @@ SUBMIT_EXT.rideAnsSave = function (f) {
 /* ---------- where you stand ---------- */
 function rideMineCard() {
   var me = rideMe(), h = '<section class="card"><header><h3>Your ride</h3></header>';
-  if (!me) return h + '<p class="mb">Answer the form above, or pick a car with an open seat. Carpools leave Friday, Nov 13; hotel check-in starts at 4 PM.</p></section>';
+  if (!me) return h + '<p class="mb">Answer the form above, or pick a car with an open seat. ' + (sfInfo().start ? 'Carpools leave ' + esc(fmtDay(sfInfo().start)) + '.' : '') + '</p></section>';
   if (me.role === 'own') return h + '<p class="mb">You are getting there on your own.</p>' + (me.note ? '<p class="meta">' + esc(me.note) + '</p>' : '') + '</section>';
   if (me.role === 'driver') {
     var rs = rideStops(me), route = rideRoute(me);
@@ -261,7 +261,7 @@ function rideMissingCard() {
 /* ---------- the QR code and its form (officers) ---------- */
 function rideFormCard() {
   var rf = M.cfg.rideForm, h = '<section class="card"><header><h3>Sign-up form and QR code</h3></header>';
-  if (!rf || !rf.formUrl) return h + '<p class="mb">For anyone who would rather scan than sign in. Makes a Google Form and a sheet in the club’s Drive: answers become carpools here, and the sheet’s Carpools tab stays in step both ways.</p>' +
+  if (!rf || !rf.formUrl) return h + '<p class="mb">A Google Form for anyone who would rather scan than sign in. Answers become carpools here.</p>' +
     '<div class="rowacts"><button class="qbtn" data-act="rideFormMake">' + icon('plus') + '<span>Make the form</span></button></div></section>';
   var qr = '';
   try { qr = QR.svg(rf.formUrl, 176); } catch (e) { qr = '<p class="meta bad">' + esc(e.message) + '</p>'; }

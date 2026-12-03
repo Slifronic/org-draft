@@ -27,7 +27,8 @@ var ICONS = {
   tools: '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z"/>',
   more: '<circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L11.5 7M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>',
-  upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>', arrow: '<path d="M7 17L17 7M9 7h8v8"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', arrow: '<path d="M7 17L17 7M9 7h8v8"/>',
   board: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
   consulting: '<rect x="3.5" y="7" width="17" height="12.5" rx="1.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/>',
   standing: '<path d="M12 3.5l7 3v5.5c0 4.3-3 7.4-7 8.5-4-1.1-7-4.2-7-8.5V6.5z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/>'
@@ -55,7 +56,12 @@ var NAV = [
   {id: 'profile', label: 'Profile', short: 'Profile', group: 'You'},
   {id: 'tools', label: 'Officer tools', short: 'Tools', group: 'You', officer: 1}
 ];
-function navFor() { return NAV.filter(function (n) { return !n.officer || M.officer; }); }
+function navFor() {
+  var list = NAV.filter(function (n) { return (!n.officer || M.officer) && (typeof navShown !== 'function' || navShown(n)); });
+  /* Out of competition season the phone's second tab is the calendar. */
+  if (typeof sfNear === 'function' && !sfNear()) list = list.map(function (n) { return n.id === 'calendar' ? Object.assign({}, n, {tab: 2}) : n.id === 'sfblc' ? Object.assign({}, n, {tab: 0}) : n; });
+  return list;
+}
 
 function chip(t, opts) {
   opts = opts || {};
@@ -189,7 +195,7 @@ function cupCard() {
 function overviewOfficer() {
   var ppl = M.people.filter(function (p) { return p.role === 'member' || p === M.me; });
   var going = ppl.filter(function (p) { return p.going; }), placed = going.filter(function (p) { return p.events.length; });
-  var g = gaps(), high = g.filter(function (x) { return x.sev === 'high'; }).length, d = daysTo(sfInfo().start), over = sfOver();
+  var g = gaps(), high = g.filter(function (x) { return x.sev === 'high'; }).length, d = daysTo(sfInfo().start), over = !sfLive();
   var t0 = today(), recent = works().filter(function (w) { return w.due && w.due < t0; }).slice(-1)[0];
   var rate = null;
   if (recent) {
@@ -201,7 +207,8 @@ function overviewOfficer() {
     '<a class="btn" href="#messages/compose">' + icon('send') + 'New message</a><button class="btn ghost" data-act="hwNew">' + icon('homework') + 'Set homework</button>' +
     '<a class="btn ghost" href="#attendance/take">' + icon('attendance') + 'Take attendance</a>');
   h += '<section class="kpis">' +
-    kpi('SFBLC', d > 0 ? d + ' days' : !over ? (d === 0 ? 'Today' : 'On now') : 'Done', esc(fmtDay(sfInfo().start)) + ' · Emeryville', '#sfblc') +
+    (over ? kpi('Members', ppl.filter(function (p) { return p.role === 'member'; }).length, esc(clubYear()) + ' · ' + plural(M.orgs.length, 'Org'), '#members') :
+    kpi(sfInfo().name, d > 0 ? d + ' days' : d === 0 ? 'Today' : 'On now', esc(fmtDay(sfInfo().start)) + (sfInfo().city ? ' · ' + esc(String(sfInfo().city).replace(/, [A-Z]{2}$/, '')) : ''), '#sfblc')) +
     (over ? standKpi() :
     kpi('Placed on a team', placed.length + ' of ' + going.length, going.length - placed.length ? '<b>' + (going.length - placed.length) + ' still to place</b>' : 'Everyone going has a team', '#teams', going.length - placed.length ? 'warn' : 'good', going.length ? placed.length / going.length * 100 : 0)) +
     kpi('Gaps to close', g.length, high ? '<b>' + plural(high, 'urgent', 'urgent') + '</b>' : 'None urgent', '#overview', high ? 'bad' : '') +
@@ -219,12 +226,18 @@ function overviewOfficer() {
       forP.forEach(function (p) { if (ticked[p.key]) got++; });
       var pct = want ? Math.round(got / want * 100) : 0;
       return '<li><div class="pl"><span>' + esc(c.label) + (c.due ? '<small>Due ' + esc(dayWord(c.due)) + '</small>' : '') + '</span><span class="num">' + got + '/' + want + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></li>';
-    }).join('') + '</ul>' : empty('No checklist yet', '', '<button class="btn sm" data-act="run" data-run="starter">Load SFBLC starter</button>')) + '</section>';
+    }).join('') + '</ul>' : empty('No checklist yet', '', '<button class="btn sm" data-act="run" data-run="starter">Load ' + esc(sfInfo().name) + ' starter</button>')) + '</section>';
   h += '</div>';
   return h;
 }
+/* Out of competition season, the first tile is the week ahead. */
+function weekKpi() {
+  var t = today(), wk = isoDay(new Date(parseDay(t).getTime() + 6 * 864e5));
+  var evs = calEvents(true).filter(function (e) { return !e.hidden && e.src !== 'due' && e.date >= t && e.date <= wk; });
+  return kpi('This week', evs.length, evs[0] ? esc(evs[0].title) : 'Nothing on the calendar', '#calendar');
+}
 function overviewMember() {
-  var me = M.me, info = sfInfo(), d = daysTo(info.start), over = sfOver();
+  var me = M.me, info = sfInfo(), d = daysTo(info.start), over = !sfLive();
   var mine = me.teams.filter(function (t) { return t.kind === 'flc'; });
   var checks = sf('sfChecklist').filter(isForMe), doneN = checks.filter(function (c) { return M.myDone[c.id]; }).length;
   var open = works().filter(function (w) { return workFor(w, me) && !myHandIn(w.id); });
@@ -233,10 +246,10 @@ function overviewMember() {
   var rank = org ? M.orgs.slice().sort(function (a, b) { return b.cups - a.cups; }).indexOf(org) + 1 : 0;
   var h = homeHead(me.name.split(' ')[0], '<a class="btn" href="#homework">' + icon('homework') + 'Hand in homework</a>');
   h += '<section class="kpis">' +
-    kpi('SFBLC', d > 0 ? d + ' days' : !over ? (d === 0 ? 'Today' : 'On now') : 'Done', mine.length ? esc(mine[0].event) + ' · ' + esc(teamName(mine[0])) : me.going ? 'Team coming soon' : 'Not signed up', '#sfblc') +
+    (over ? weekKpi() : kpi(info.name, d > 0 ? d + ' days' : d === 0 ? 'Today' : 'On now', mine.length ? esc(mine[0].event) + ' · ' + esc(teamName(mine[0])) : me.going ? 'Team coming soon' : 'Not signed up', '#sfblc')) +
     kpi('Homework', dueSoon.length + overdue.length, overdue.length ? '<b>' + overdue.length + ' overdue</b>' : dueSoon[0] ? 'Next due ' + esc(dayWord(dueSoon[0].due)) : 'All handed in', '#homework', overdue.length ? 'bad' : '') +
     (over ? kpi('Org Cup', org ? plural(org.cups, 'cup') : '—', org ? esc(org.name) + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) : 'No Org yet', '#cup') :
-    kpi('Checklist', doneN + ' of ' + checks.length, checks.length - doneN ? (checks.length - doneN) + ' left before SFBLC' : 'All done', '#sfblc/checklist', '', checks.length ? doneN / checks.length * 100 : 0)) +
+    kpi('Checklist', doneN + ' of ' + checks.length, checks.length - doneN ? (checks.length - doneN) + ' left before ' + esc(info.name) : 'All done', '#sfblc/checklist', '', checks.length ? doneN / checks.length * 100 : 0)) +
     kpi('Inbox', unreadCount(), unreadCount() ? 'New from EBOD' : 'You are caught up', '#messages') + '</section>';
   h += '<div class="bento">';
   h += weekCard(true, 'Your week');
@@ -486,7 +499,7 @@ function sfSchedule() {
   var h = '<section class="toolbar">' + (M.officer ? '' : mineToggle()) + '<span class="grow"></span>' +
     (M.officer ? '<button class="btn sm ghost" data-act="new" data-kind="sfSchedule">' + icon('plus') + 'Add on another day</button>' : '') + '</section>';
   if (!list.length) return h + empty('No schedule yet', 'CAPBL has not sent the programs packet. Start from the three known days and add times as they come.',
-    M.officer ? '<button class="btn" data-act="run" data-run="starter">Load SFBLC 2026 starter</button>' : '');
+    M.officer ? '<button class="btn" data-act="run" data-run="starter">Load ' + esc(sfInfo().name) + ' starter</button>' : '');
   var days = {};
   shown.forEach(function (it) { (days[it.date] = days[it.date] || []).push(it); });
   if (M.officer) h += '<datalist id="ebodlist">' + ebod().map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>';
@@ -620,7 +633,7 @@ ACT_EXT.sfMoveCoach = function (el, d) {
 function sfChecklistOfficer() {
   var list = sf('sfChecklist');
   var h = '<section class="toolbar"><span class="grow"></span><button class="btn sm" data-act="new" data-kind="sfChecklist">' + icon('plus') + 'Add item</button></section>';
-  if (!list.length) return h + empty('No checklist yet', '', '<button class="btn" data-act="run" data-run="starter">Load SFBLC 2026 starter</button>');
+  if (!list.length) return h + empty('No checklist yet', '', '<button class="btn" data-act="run" data-run="starter">Load ' + esc(sfInfo().name) + ' starter</button>');
   return h + '<section class="card"><ul class="progress wide">' + list.map(function (c) {
     var want = resolve(c['for']), done = {}, got = 0;
     (M.done[c.id] || []).forEach(function (k) { done[k] = 1; });
@@ -667,7 +680,7 @@ function sfAbout() {
     var cap = M.officer ? '<label class="cap">Up to <input type="number" min="1" max="6" value="' + c.max + '" data-act="cap" data-ev="' + esc(e) + '"></label>' : '<span class="meta">Up to ' + c.max + '</span>';
     if (ed) return '<li class="ed"><div><p class="tt">' + esc(e) + '</p>' + sfIn('sfInfo', '', 'notes', notes[e], {sub: e, max: 120, label: e + ' description', ph: 'Case competition'}) +
       sfIn('sfInfo', '', 'rubrics', rub[e], {sub: e, url: 1, max: 400, label: e + ' rubric link', ph: 'Rubric link (https://)'}) + '</div>' + cap + '</li>';
-    return '<li><div><p class="tt">' + esc(e) + (SFBLC.events.indexOf(e) < 0 ? ' <span class="badge bad">Not offered in 2026</span>' : '') + '</p><p class="meta">' + esc(notes[e] || 'Case competition') + ' · ' + plural(n, 'team') + '</p></div>' +
+    return '<li><div><p class="tt">' + esc(e) + (SFBLC.events.indexOf(e) < 0 ? ' <span class="badge bad">Not offered this year</span>' : '') + '</p><p class="meta">' + esc(notes[e] || 'Case competition') + ' · ' + plural(n, 'team') + '</p></div>' +
       '<div class="evr">' + (r ? '<a class="qbtn" href="' + esc(r) + '" target="_blank" rel="noopener">' + icon('link') + '<span>Rubric</span></a>' : M.officer && SFBLC.events.indexOf(e) > -1 ? '<button class="qbtn" data-act="sfEditMode">' + icon('plus') + '<span>Add rubric</span></button>' : '') + cap + '</div></li>';
   }).join('') + '</ul>' + (ed ? '<p class="meta">Each event’s rubric is the rating sheet in CAPBL’s guidelines for it.</p>' : '') + '</section>';
   return h;
@@ -811,10 +824,10 @@ function audiencePicker(target, act) {
     '<datalist id="namelist">' + M.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist></div>';
 }
 var TEMPLATES = [
-  ['Registration', 'Register for SFBLC by Fri 5 pm', 'Late registration on CAPBL closes Friday Oct 30 at 5 pm, and only while housing lasts. Tick "Registered" on your dashboard checklist once you are in.', {tags: ['sfblc']}, '/#sfblc/checklist'],
+  ['Registration', 'Register for SFBLC this week', 'Registration on CAPBL closes soon, and housing goes first come, first served. Tick "Registered" on your checklist once you are in.', {tags: ['sfblc']}, '/#sfblc/checklist'],
   ['Team announcement', 'SFBLC teams are set', 'Your team, teammates and coaching sessions are on the dashboard. Reach out to your team today.', {tags: ['sfblc']}, '/#teams'],
   ['Coaching', 'Coaching this week', 'Your event has a coaching session on the schedule. Bring your notes and a laptop.', {tags: ['sfblc']}, '/#sfblc/coaching'],
-  ['Travel', 'SFBLC travel plan', 'Carpools leave De Anza on Fri Nov 13. Check the schedule for the time and the meeting spot.', {tags: ['sfblc']}, '/#sfblc/schedule']
+  ['Travel', 'SFBLC travel plan', 'Carpools leave De Anza on day one. The time and meeting spot are on the schedule.', {tags: ['sfblc']}, '/#sfblc/schedule']
 ];
 function composeView() {
   var who = resolve(CMP.target), reach = who.filter(function (p) { return p.reach; }).length;
