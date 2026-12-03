@@ -129,7 +129,7 @@ function render(fresh) {
   if (v === 'messages' && !M.officer) markSeen();
   var title = NAV.filter(function (n) { return n.id === v; })[0];
   $('vtitle').textContent = !M.officer && title.member ? title.member : title.label;
-  $('veyebrow').textContent = String(navFor().indexOf(title) + 1).padStart(2, '0') + ' / ' + title.group;
+  $('veyebrow').textContent = title.group;
   document.title = (title.label === 'Overview' ? '' : title.label + ' · ') + 'Dashboard · ' + M.club;
   var view = $('view'), keep = keepFields(view);
   view.innerHTML = body;
@@ -137,7 +137,7 @@ function render(fresh) {
   keep();
   drawNav();
   tickStats();
-  if (fresh) { window.scrollTo(0, 0); revealCards(); }
+  if (fresh) window.scrollTo(0, 0);
 }
 /* Fields edited in place (data-fk) keep what is being typed, and the focus, across a redraw. */
 function keepFields(view) {
@@ -176,7 +176,15 @@ function drawNav() {
       return typeof navItemHtml === 'function' ? navItemHtml(n, link(n, false)) : link(n, false);
     }).join('');
   });
-  $('sidenav').innerHTML = side;
+  /* Redrawing keeps the sidebar where it was, then brings the current section into view. */
+  var sn = $('sidenav'), top = sn.scrollTop;
+  sn.innerHTML = side; sn.scrollTop = top;
+  var on = sn.querySelectorAll('a.on'), last = on[on.length - 1];
+  if (last && sn.scrollHeight > sn.clientHeight) {
+    var r = last.getBoundingClientRect(), b = sn.getBoundingClientRect(), first = on[0].getBoundingClientRect();
+    if (first.top < b.top) sn.scrollTop += first.top - b.top - 24;
+    else if (r.bottom > b.bottom) sn.scrollTop += Math.min(r.bottom - b.bottom + 24, first.top - b.top - 24);
+  }
   var tabs = navFor().filter(function (n) { return n.tab; }).sort(function (a, b) { return a.tab - b.tab; });
   var inMore = tabs.every(function (n) { return n.id !== ROUTE.view; });
   $('tabbar').innerHTML = tabs.map(function (n) { return link(n, true); }).join('') +
@@ -207,9 +215,11 @@ function setComfort(k, v) {
    to the value it has now, so the screen never shows a number that was not
    real (snippets/ticker.md). */
 function tickStats() {
-  document.querySelectorAll('.stat').forEach(function (s) {
-    var el = s.querySelector('.sv'), key = ROUTE.view + '|' + s.querySelector('.sl').textContent, to = parseFloat(el.getAttribute('data-to'));
-    if (isNaN(to)) return;
+  document.querySelectorAll('.stat, .kpi').forEach(function (s) {
+    var el = s.querySelector('.sv, .kv'), lab = s.querySelector('.sl, .kl');
+    if (!el || !lab) return;
+    var key = ROUTE.view + '|' + lab.textContent, to = parseFloat(el.getAttribute('data-to'));
+    if (isNaN(to) || String(to) !== el.textContent.trim()) return;
     var from = PREV_STATS[key];
     PREV_STATS[key] = to;
     if (from == null || from === to || reduced()) return;
@@ -222,18 +232,8 @@ function tickStats() {
     })(t0);
   });
 }
-/* The hiding class is only added from here, and only to cards that start
-   below the fold (snippets/reveal.md). */
-function revealCards() {
-  if (reduced() || !('IntersectionObserver' in window)) return;
-  var io = new IntersectionObserver(function (es) {
-    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-  }, {rootMargin: '0px 0px -8% 0px'});
-  document.querySelectorAll('#view .card, #view .evcol').forEach(function (c) {
-    if (c.getBoundingClientRect().top < window.innerHeight * 0.92) return;
-    c.classList.add('reveal'); io.observe(c);
-  });
-}
+/* Cards are on screen the moment a section opens: this is a tool people open
+   many times a day, so nothing fades in on scroll (UI-PLAYBOOK: frequency of use). */
 
 /* ---------- theme ---------- */
 /* The dashboard keeps its own choice (the classic page's stays the classic
@@ -257,7 +257,14 @@ var SHEET_RENDER = null;
 function openSheet(html, rerender) {
   SHEET_RENDER = rerender || null;
   var d = $('drawer');
+  /* A sheet opened right after another closed (a confirm leading on to a
+     form) must not be hidden by the old sheet's closing timer. */
+  clearTimeout(closeSheet.t);
+  var a = document.activeElement;
+  if (d.hidden && a && a !== document.body && !d.contains(a)) openSheet.from = a;
   $('sheetbody').innerHTML = html;
+  var h = d.querySelector('#sheetbody h3, #sheetbody h2');
+  d.querySelector('.sheet').setAttribute('aria-label', h ? h.textContent.trim().slice(0, 80) : 'Details');
   d.hidden = false;
   document.body.classList.add('sheeted');
   requestAnimationFrame(function () { d.classList.add('open'); var f = d.querySelector('input:not([type=checkbox]),select,textarea,button.btn'); if (f) f.focus({preventScroll: true}); });
@@ -265,19 +272,104 @@ function openSheet(html, rerender) {
 function refreshSheet() { if (SHEET_RENDER && !$('drawer').hidden) $('sheetbody').innerHTML = SHEET_RENDER(); }
 function closeSheet() {
   var d = $('drawer');
+  if (d.hidden) { SHEET_RENDER = null; EDIT = null; return; }
   d.classList.remove('open'); document.body.classList.remove('sheeted');
-  setTimeout(function () { d.hidden = true; $('sheetbody').innerHTML = ''; }, reduced() ? 0 : 220);
+  clearTimeout(closeSheet.t);
+  closeSheet.t = setTimeout(function () { d.hidden = true; $('sheetbody').innerHTML = ''; d.querySelector('.sheet').style.transform = ''; }, reduced() ? 0 : 220);
   SHEET_RENDER = null; EDIT = null;
+  /* Keyboard users land back on what opened the sheet. */
+  var from = openSheet.from; openSheet.from = null;
+  if (from && document.contains(from) && from.focus) from.focus({preventScroll: true});
 }
+/* Tab stays inside an open sheet. */
+document.addEventListener('keydown', function (e) {
+  var d = $('drawer');
+  if (e.key !== 'Tab' || d.hidden) return;
+  var f = Array.prototype.filter.call(d.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'),
+    function (x) { return x.offsetParent !== null; });
+  if (!f.length) return;
+  var first = f[0], last = f[f.length - 1];
+  if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+/* On a phone the sheet follows a downward drag from its top and closes on a
+   long enough pull or a quick flick (UI-PLAYBOOK: fling, swipe-to-dismiss). */
+(function () {
+  var sh = document.querySelector('#drawer .sheet'), y0 = 0, t0 = 0, dy = 0, on = false, lastY = 0, lastT = 0, v = 0;
+  if (!sh) return;
+  sh.addEventListener('touchstart', function (e) {
+    if (window.innerWidth > 860 || sh.scrollTop > 0 || e.touches.length !== 1) return;
+    if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+    on = true; dy = 0; v = 0; y0 = lastY = e.touches[0].clientY; t0 = lastT = e.timeStamp;
+  }, {passive: true});
+  sh.addEventListener('touchmove', function (e) {
+    if (!on) return;
+    var y = e.touches[0].clientY;
+    dy = Math.max(0, y - y0);
+    if (e.timeStamp > lastT) { v = (y - lastY) / (e.timeStamp - lastT); lastY = y; lastT = e.timeStamp; }
+    if (dy > 0 && sh.scrollTop <= 0) { sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; }
+  }, {passive: true});
+  sh.addEventListener('touchend', function () {
+    if (!on) return;
+    on = false; sh.style.transition = '';
+    if (dy > sh.offsetHeight * 0.3 || (dy > 24 && v > 0.5)) { sh.style.transform = 'translateY(100%)'; closeSheet(); }
+    else sh.style.transform = '';
+  });
+})();
 function confirmSheet(title, body, label, fn) {
   CONFIRM_FN = fn;
   openSheet('<header class="sh"><h3>' + esc(title) + '</h3></header><p>' + esc(body) + '</p><div class="sheetacts"><button class="btn" data-act="confirmYes">' + esc(label) + '</button><button class="btn ghost" data-act="closeSheet">Cancel</button></div>');
 }
 var CONFIRM_FN = null;
-function toast(msg, bad) {
+/* undo: a function shown as an Undo button for 6 s (do it, offer Undo,
+   instead of asking "are you sure?"). A newer toast ends the older offer. */
+function toast(msg, bad, undo) {
   var t = $('toast');
-  t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
-  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = ''; }, 3200);
+  if (toast.pending) { var p = toast.pending; toast.pending = null; p(); }
+  t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '') + (undo ? ' act' : '');
+  if (undo) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Undo';
+    b.addEventListener('click', function () { toast.pending = null; clearTimeout(toast.t); t.className = ''; undo(); });
+    t.appendChild(b);
+  }
+  toast.left = undo ? 6000 : 3200; toast.run();
+  if (bad) shakeSheet();
+}
+/* As Sonner does (vengeance:sonner): the clock stops while the toast is
+   hovered or holds focus, so an Undo cannot run out under the pointer. */
+toast.run = function () {
+  clearTimeout(toast.t); toast.at = Date.now();
+  toast.t = setTimeout(function () { $('toast').className = ''; if (toast.pending) { var p = toast.pending; toast.pending = null; p(); } }, toast.left);
+};
+toast.hold = function () { if (!/\bshow\b/.test($('toast').className)) return; clearTimeout(toast.t); toast.left = Math.max(1200, toast.left - (Date.now() - toast.at)); };
+(function holdToast() {
+  var t = $('toast'); if (!t) return document.addEventListener('DOMContentLoaded', holdToast);
+  t.addEventListener('pointerenter', toast.hold); t.addEventListener('focusin', toast.hold);
+  t.addEventListener('pointerleave', function () { if (/\bshow\b/.test(t.className) && !t.contains(document.activeElement)) toast.run(); });
+  t.addEventListener('focusout', function (e) { if (/\bshow\b/.test(t.className) && !t.contains(e.relatedTarget)) toast.run(); });
+})();
+/* motion:impact-shake: a refused save shakes the open sheet once, small and
+   quick, so the eye goes back to the form. Off under reduced motion. Uses the
+   `translate` property so it never fights the sheet's own transform. */
+function shakeSheet() {
+  var d = $('drawer'); if (!d || d.hidden || reduced()) return;
+  var sh = d.querySelector('.sheet'); if (!sh || !sh.animate) return;
+  sh.animate([{translate: '0'}, {translate: '-6px 0'}, {translate: '5px 0'}, {translate: '-3px 0'}, {translate: '2px 0'}, {translate: '0'}],
+    {duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)'});
+}
+/* A removal saved at once, with Undo putting the old values back. after()
+   runs once the offer has passed without Undo (work that cannot be taken back). */
+function saveUndo(changes, okMsg, after) {
+  var before = {};
+  Object.keys(changes).forEach(function (k) { before[k] = M.cfg[k] === undefined ? null : JSON.parse(JSON.stringify(M.cfg[k])); });
+  return saveCfg(changes).then(function (ok) {
+    if (!ok) return false;
+    toast(okMsg, false, function () { saveCfg(before, 'Put back.'); });
+    if (after) toast.pending = after;
+    return true;
+  });
 }
 
 /* ---------- saving the club record ---------- */
@@ -405,7 +497,7 @@ function act(el, ev) {
       var mt = JSON.parse(JSON.stringify(M.cfg.memberTags || {}));
       mt[d.key] = (mt[d.key] || []).filter(function (t) { return t !== d.tag; });
       if (!mt[d.key].length) delete mt[d.key];
-      return saveCfg({memberTags: mt}, 'Tag removed.');
+      return saveUndo({memberTags: mt}, 'Tag removed.');
     }
     case 'csv': {
       var rows = [['Name', 'Email', 'Year', 'Track', 'Org', 'SFBLC events', 'Tags']].concat(filteredPeople().map(function (p) {
@@ -462,8 +554,7 @@ function act(el, ev) {
     case 'dropTeam': {
       var tl = cloneTeams().filter(function (t) { return t.id !== d.id; });
       /* As on the classic page, a team that came from a request takes the request with it. */
-      call('deleteTeamRequest', {teamId: d.id});
-      return saveCfg({teams: tl}, 'Team deleted.');
+      return saveUndo({teams: tl}, teamName(findTeam(M.teams, d.id) || {name: 'Team'}) + ' deleted.', function () { call('deleteTeamRequest', {teamId: d.id}); });
     }
     case 'autofill': {
       var tl2 = cloneTeams(), placed = 0;
@@ -529,7 +620,7 @@ function change(el) {
       var tl = cloneTeams(), from = findTeam(tl, d.team);
       from.members = from.members.filter(function (x) { return x !== d.name; });
       if (v !== '-') { offFlc(tl, d.name); findTeam(tl, v).members.push(d.name); }
-      return saveCfg({teams: tl}, v === '-' ? d.name + ' taken off ' + teamName(from) + '.' : d.name + ' moved to ' + teamName(findTeam(tl, v)) + '.');
+      return saveUndo({teams: tl}, v === '-' ? d.name + ' taken off ' + teamName(from) + '.' : d.name + ' moved to ' + teamName(findTeam(tl, v)) + '.');
     }
     case 'addTo': case 'place': {
       if (!v) return;
@@ -648,5 +739,7 @@ document.addEventListener('input', function (e) {
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('drawer').hidden) closeSheet(); });
 window.addEventListener('hashchange', route);
+/* Leaving with an Undo still on offer finishes what was waiting on it. */
+window.addEventListener('pagehide', function () { if (toast.pending) { var p = toast.pending; toast.pending = null; p(); } });
 $('themebtn').addEventListener('click', cycleTheme);
 boot();

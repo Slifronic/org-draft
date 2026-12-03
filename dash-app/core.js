@@ -129,11 +129,15 @@ function creds() {
   return null;
 }
 var NET = 0;
-function call(action, payload, tries) {
+/* rid: one key per action, kept across its retries, so a retried write whose
+   first try did land (only its answer was lost) is not done twice: Code.gs
+   answers a repeated rid from memory (UI-PLAYBOOK: idempotency keys). */
+function call(action, payload, tries, rid) {
   if (DEMO) return Promise.resolve(Demo.answer(action, payload || {}));
   var c = creds();
   if (!c) return Promise.resolve(null);
-  var body = Object.assign({action: action, payload: payload || null}, c);
+  rid = rid || Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  var body = Object.assign({action: action, payload: payload || null, rid: rid}, c);
   var aff = lsGet(KEYS.aff); if (aff) body.aff = aff;
   NET++; document.body.classList.add('busy');
   return fetch(WEBAPP_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)})
@@ -142,7 +146,7 @@ function call(action, payload, tries) {
       NET = Math.max(0, NET - 1); if (!NET) document.body.classList.remove('busy');
       var busy = v && v.ok === false && /\bbusy\b/i.test(String(v.error || ''));
       if ((busy || !v) && (tries || 0) < 2)
-        return new Promise(function (res) { setTimeout(res, 700 + Math.random() * 900); }).then(function () { return call(action, payload, (tries || 0) + 1); });
+        return new Promise(function (res) { setTimeout(res, 700 + Math.random() * 900); }).then(function () { return call(action, payload, (tries || 0) + 1, rid); });
       return v;
     });
 }
@@ -447,6 +451,8 @@ function sf(k) {
   return (M.cfg[k] || []).filter(function (x) { return x && x.id && !(off && (x.hidden || off.indexOf(x.event) > -1)) && !(board && x.board); });
 }
 function sfInfo() { return Object.assign({}, SFBLC.info, M.cfg.sfInfo || {}); }
+/* True once the conference's last day has passed: its to-dos stop counting as gaps. */
+function sfOver() { var i = sfInfo(), d = daysTo(i.end || i.start); return d !== null && d < 0; }
 function sfAuto() { return Object.assign({on: false, dayBefore: true, hourBefore: true, checklist: true, teams: true}, M.cfg.sfAuto || {}); }
 function upcoming(mineOnly) {
   var now = Date.now();
@@ -466,6 +472,10 @@ function gaps() {
   var flcTeams = M.teams.filter(function (t) { return t.kind === 'flc'; });
   var add = function (sev, title, detail, action) { out.push({sev: sev, title: title, detail: detail, action: action}); };
 
+  /* After SFBLC the event list, teams, rooms, schedule and reminders are a
+     record, not work: only the chapter-wide gaps below stay. */
+  var season = !sfOver();
+  if (season) {
   var evs = M.events, off = evs.filter(function (e) { return SFBLC.events.indexOf(e) < 0; });
   var miss = SFBLC.events.filter(function (e) { return evs.indexOf(e) < 0; });
   if (off.length || miss.length)
@@ -510,12 +520,14 @@ function gaps() {
     if (tent) add('low', plural(tent, 'schedule item') + ' still without a time', 'Reminders only go out for items with a start time.', {go: 'sfblc'});
   }
   if (!sfAuto().on) add('mid', 'Automatic reminders are off', 'Turn them on and members hear about schedule items, coaching and checklist deadlines without anyone pressing send.', {label: 'Set up', go: 'messages/auto'});
+  }
   if (M.officer && !M.msgsReady) add('high', 'Messages need the backend update', 'Paste the new Code.gs into Apps Script and deploy a new version (docs/SETUP.md → Dashboard).', null);
   if (M.pushOn === false) add('mid', 'Phone notifications are not set up on the backend', 'Messages will only reach people by email until PUSH_SECRET is set.', null);
   var noPush = going.filter(function (p) { return p.reach === false; });
-  if (M.pushOn && noPush.length) add('low', plural(noPush.length, 'SFBLC member') + ' cannot get phone notifications',
+  if (season && M.pushOn && noPush.length) add('low', plural(noPush.length, 'SFBLC member') + ' cannot get phone notifications',
     'They have not turned them on. Email reaches them; so does a nudge.', {label: 'Nudge them', run: 'composePush'});
-  if ((cfg.rooms || []).length) {
+  if (!season) { /* rooms are past */ }
+  else if ((cfg.rooms || []).length) {
     var roomless = going.filter(function (p) { return !p.room; });
     if (roomless.length) add('mid', plural(roomless.length, 'member') + ' going without a hotel room', 'Place them on Teams → Hotel rooms.', {label: 'Open rooms', href: '/teams'});
   } else if (going.length && !(typeof LINKED !== 'undefined' && LINKED.data['sf-rooms'])) add('mid', 'No hotel rooms formed yet', plural(going.length, 'member') + ' need a bed. Form them on Teams → Hotel rooms.', {label: 'Open rooms', href: '/teams'});

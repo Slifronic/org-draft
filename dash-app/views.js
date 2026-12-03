@@ -124,6 +124,13 @@ function kpi(label, value, ctx, href, tone, pct) {
     (pct != null ? '<span class="bar' + (pct >= 99.5 || tone === 'good' ? ' ok' : '') + '"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>' : '') +
     '<span class="kc">' + ctx + '</span></a>';
 }
+/* After SFBLC, Home's second figure is the member contract: who is in good standing (pbl.js). */
+function standKpi() {
+  var rows = M.people.filter(function (p) { return p.role === 'member' && (p.email || !M.officer); });
+  if (typeof standingOf !== 'function' || !rows.length) return kpi('Internal Members', rows.length, 'on the roster', '#members');
+  var ms = meetingsInOrder(), good = rows.filter(function (p) { return standingOf(p, ms).level === 'good'; }).length, off = rows.length - good;
+  return kpi('Good standing', good + ' of ' + rows.length, off ? '<b>' + plural(off, 'member') + ' to follow up</b>' : 'Everyone is in good standing', '#standing', off ? 'warn' : 'good', good / rows.length * 100);
+}
 function dayWord(iso) { var n = daysTo(iso); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDay(iso); }
 /* The next seven days from the calendar (chapter calendar, SFBLC, coaching, due dates). */
 function weekCard(mineOnly, title) {
@@ -181,7 +188,7 @@ function cupCard() {
 function overviewOfficer() {
   var ppl = M.people.filter(function (p) { return p.role === 'member' || p === M.me; });
   var going = ppl.filter(function (p) { return p.going; }), placed = going.filter(function (p) { return p.events.length; });
-  var g = gaps(), high = g.filter(function (x) { return x.sev === 'high'; }).length, d = daysTo(sfInfo().start);
+  var g = gaps(), high = g.filter(function (x) { return x.sev === 'high'; }).length, d = daysTo(sfInfo().start), over = sfOver();
   var t0 = today(), recent = works().filter(function (w) { return w.due && w.due < t0; }).slice(-1)[0];
   var rate = null;
   if (recent) {
@@ -193,8 +200,9 @@ function overviewOfficer() {
     '<a class="btn" href="#messages/compose">' + icon('send') + 'New message</a><button class="btn ghost" data-act="hwNew">' + icon('homework') + 'Set homework</button>' +
     '<a class="btn ghost" href="#attendance/take">' + icon('attendance') + 'Take attendance</a>');
   h += '<section class="kpis">' +
-    kpi('SFBLC', d > 0 ? d + ' days' : d === 0 ? 'Today' : 'Done', esc(fmtDay(sfInfo().start)) + ' · Emeryville', '#sfblc') +
-    kpi('Placed on a team', placed.length + ' of ' + going.length, going.length - placed.length ? '<b>' + (going.length - placed.length) + ' still to place</b>' : 'Everyone going has a team', '#teams', going.length - placed.length ? 'warn' : 'good', going.length ? placed.length / going.length * 100 : 0) +
+    kpi('SFBLC', d > 0 ? d + ' days' : !over ? (d === 0 ? 'Today' : 'On now') : 'Done', esc(fmtDay(sfInfo().start)) + ' · Emeryville', '#sfblc') +
+    (over ? standKpi() :
+    kpi('Placed on a team', placed.length + ' of ' + going.length, going.length - placed.length ? '<b>' + (going.length - placed.length) + ' still to place</b>' : 'Everyone going has a team', '#teams', going.length - placed.length ? 'warn' : 'good', going.length ? placed.length / going.length * 100 : 0)) +
     kpi('Gaps to close', g.length, high ? '<b>' + plural(high, 'urgent', 'urgent') + '</b>' : 'None urgent', '#overview', high ? 'bad' : '') +
     kpi('Homework on time', rate == null ? '—' : rate + '%', recent ? esc(recent.title) + (rate >= 80 ? ' · earns cups' : '') : 'Nothing due yet', '#homework', rate == null ? '' : rate >= 80 ? 'good' : 'warn', rate) + '</section>';
   h += '<div class="bento">';
@@ -202,7 +210,7 @@ function overviewOfficer() {
   h += weekCard(false, 'This week');
   h += homeworkCard() + cupCard();
   var checks = sf('sfChecklist');
-  h += '<section class="card"><header><h3>SFBLC checklist</h3><a href="#sfblc/checklist">All</a></header>' +
+  if (!over) h += '<section class="card"><header><h3>SFBLC checklist</h3><a href="#sfblc/checklist">All</a></header>' +
     (checks.length ? '<ul class="progress">' + checks.map(function (c) {
       /* Only ticks from the people the item is for count toward it. */
       var forP = resolve(c['for']), ticked = {}, want = forP.length, got = 0;
@@ -215,7 +223,7 @@ function overviewOfficer() {
   return h;
 }
 function overviewMember() {
-  var me = M.me, info = sfInfo(), d = daysTo(info.start);
+  var me = M.me, info = sfInfo(), d = daysTo(info.start), over = sfOver();
   var mine = me.teams.filter(function (t) { return t.kind === 'flc'; });
   var checks = sf('sfChecklist').filter(isForMe), doneN = checks.filter(function (c) { return M.myDone[c.id]; }).length;
   var open = works().filter(function (w) { return workFor(w, me) && !myHandIn(w.id); });
@@ -224,9 +232,10 @@ function overviewMember() {
   var rank = org ? M.orgs.slice().sort(function (a, b) { return b.cups - a.cups; }).indexOf(org) + 1 : 0;
   var h = homeHead(me.name.split(' ')[0], '<a class="btn" href="#homework">' + icon('homework') + 'Hand in homework</a>');
   h += '<section class="kpis">' +
-    kpi('SFBLC', d > 0 ? d + ' days' : d === 0 ? 'Today' : 'Done', mine.length ? esc(mine[0].event) + ' · ' + esc(teamName(mine[0])) : me.going ? 'Team coming soon' : 'Not signed up', '#sfblc') +
+    kpi('SFBLC', d > 0 ? d + ' days' : !over ? (d === 0 ? 'Today' : 'On now') : 'Done', mine.length ? esc(mine[0].event) + ' · ' + esc(teamName(mine[0])) : me.going ? 'Team coming soon' : 'Not signed up', '#sfblc') +
     kpi('Homework', dueSoon.length + overdue.length, overdue.length ? '<b>' + overdue.length + ' overdue</b>' : dueSoon[0] ? 'Next due ' + esc(dayWord(dueSoon[0].due)) : 'All handed in', '#homework', overdue.length ? 'bad' : '') +
-    kpi('Checklist', doneN + ' of ' + checks.length, checks.length - doneN ? (checks.length - doneN) + ' left before SFBLC' : 'All done', '#sfblc/checklist', '', checks.length ? doneN / checks.length * 100 : 0) +
+    (over ? kpi('Org Cup', org ? plural(org.cups, 'cup') : '—', org ? esc(org.name) + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) : 'No Org yet', '#cup') :
+    kpi('Checklist', doneN + ' of ' + checks.length, checks.length - doneN ? (checks.length - doneN) + ' left before SFBLC' : 'All done', '#sfblc/checklist', '', checks.length ? doneN / checks.length * 100 : 0)) +
     kpi('Inbox', unreadCount(), unreadCount() ? 'New from EBOD' : 'You are caught up', '#messages') + '</section>';
   h += '<div class="bento">';
   h += weekCard(true, 'Your week');
@@ -244,7 +253,7 @@ function overviewMember() {
     return '<li><div class="pl"><span>' + esc(w.title) + '<small class="' + (n !== null && n < 0 ? 'late' : n !== null && n <= 2 ? 'soon' : '') + '">' + (w.due ? (n < 0 ? 'Overdue · was due ' : 'Due ') + esc(dayWord(w.due)) : 'No due date') + '</small></span>' +
       '<a class="btn sm ghost" href="#homework">Hand in</a></div></li>';
   }).join('') + '</ul>' : empty('All handed in', 'Nice. New assignments show up here.')) + '</section>';
-  h += checklistCard(true);
+  if (!over) h += checklistCard(true);
   h += '<section class="card"><header><h3>Your Org</h3><a href="#orgs">Orgs</a></header>' + (org ?
     '<p class="tn">' + esc(org.name) + '</p><dl class="facts"><dt>Org Cup</dt><dd>' + plural(org.cups, 'cup') + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) + '</dd>' +
     '<dt>Members</dt><dd>' + org.members.length + '</dd><dt>EBOD contact</dt><dd>' + esc(org.ebod || 'Not set yet') + '</dd></dl>' : empty('No Org yet', 'Orgs are formed at bootcamp 1.')) + '</section>';

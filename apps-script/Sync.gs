@@ -1200,6 +1200,11 @@ function rideFormIngest_(ctx) {
     var role = rideRoleOf_(cell(row, Q.role));
     if (!name || !role) continue;
     var k = flatName_(name), at = rowOf[k], car = '';
+    /* The form is open to anyone with the link and its email is typed, not
+       checked. An answer matched only by the name typed may add someone, but
+       not overwrite an entry already there (their phone, address, car):
+       changing an entry takes the email of that member's own account. */
+    if (at && byEmail[em] !== name) continue;
     /* A rider who answers again keeps the car an officer already put them in. */
     var was = at && tv[at - 1];
     if (was && role === 'rider' && rideRoleOf_(was[c.Role]) === 'rider') car = sclean_(was[c.Car]);

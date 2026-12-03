@@ -494,26 +494,37 @@ function sessionSecret() {
 function b64url(bytesOrString) {
   return Utilities.base64EncodeWebSafe(bytesOrString).replace(/=+$/, '');
 }
-function signSession(username, expiresAt) {
-  var body = b64url(username + '|' + expiresAt);
-  var mac = b64url(Utilities.computeHmacSha256Signature(body, sessionSecret()));
-  return 'v1.' + body + '.' + mac;
+/* v2 sessions carry a stamp of the account's server salt, which a password
+   reset or change replaces and a deleted-and-remade account never shares, so
+   either ends every session signed before it. v1 sessions (no stamp) are
+   still read until they expire on their own, so nobody is signed out by the
+   change itself. */
+function sessionStamp_(rec) { return String((rec && rec.serverSalt) || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); }
+function signSession(username, expiresAt, stamp) {
+  var body = b64url(username + '|' + expiresAt + (stamp ? '|' + stamp : ''));
+  /* v2 signs its version prefix too, so a v2 body cannot be replayed as v1. */
+  var mac = b64url(Utilities.computeHmacSha256Signature(stamp ? 'v2.' + body : body, sessionSecret()));
+  return (stamp ? 'v2.' : 'v1.') + body + '.' + mac;
 }
-/* Returns the username, or null for anything altered, expired or malformed. */
-function readSession(tok) {
-  if (!tok || String(tok).indexOf('v1.') !== 0) return null;
-  var parts = String(tok).split('.');
+/* Returns the username (or, with full, {user, stamp}; stamp is null for v1),
+   or null for anything altered, expired or malformed. */
+function readSession(tok, full) {
+  var t = String(tok || ''), v2 = t.indexOf('v2.') === 0;
+  if (!v2 && t.indexOf('v1.') !== 0) return null;
+  var parts = t.split('.');
   if (parts.length !== 3) return null;
-  var expect = b64url(Utilities.computeHmacSha256Signature(parts[1], sessionSecret()));
+  var expect = b64url(Utilities.computeHmacSha256Signature(v2 ? 'v2.' + parts[1] : parts[1], sessionSecret()));
   if (parts[2] !== expect) return null;
   var raw;
   try { raw = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString(); }
   catch (e) { return null; }
+  var stamp = null;
+  if (v2) { var j = raw.lastIndexOf('|'); if (j < 0) return null; stamp = raw.slice(j + 1); raw = raw.slice(0, j); if (!stamp) return null; }
   var i = raw.lastIndexOf('|');
   if (i < 0) return null;
-  var user = raw.slice(0, i), exp = Number(raw.slice(i + 1));
+  var user = raw.slice(0, i).toLowerCase(), exp = Number(raw.slice(i + 1));
   if (!exp || exp < Date.now()) return null;
-  return user.toLowerCase();
+  return full ? {user: user, stamp: stamp} : user;
 }
 
 /* A Google sign-in kept for the home-screen app. There, Google's sign-in can
@@ -619,6 +630,7 @@ function findUser(username) {
             first: String(g('FirstName') || ''), last: String(g('LastName') || ''),
             email: String(g('Email') || ''),
             role: String(g('Role') || 'member').toLowerCase(),
+            createdBy: String(g('CreatedBy') || ''),
             fails: Number(g('FailCount')) || 0,
             lockedUntil: Number(g('LockedUntil')) || 0};
   }
@@ -658,7 +670,7 @@ function doLogin(payload) {
   setUserField(rec, 'LockedUntil', '');
   var exp = Date.now() + SESSION_MS;
   var full = (rec.first + ' ' + rec.last).trim();
-  return {ok: true, session: signSession(rec.username, exp), role: rec.role,
+  return {ok: true, session: signSession(rec.username, exp, sessionStamp_(rec)), role: rec.role,
           username: rec.username, name: full || rec.username,
           email: rec.email || '', aff: rec.affiliation,
           affName: (findAff(rec.affiliation) || {}).name || rec.affiliation,
@@ -694,6 +706,11 @@ function doSignup(payload) {
     return {ok: false, error: 'That join code does not match this club.'};
   }
   if (findUser(email)) return {ok: false, error: 'There is already an account for that email.'};
+  /* A password account's identity is the email typed here, unverified. An
+     address that already signs in with Google (or the master's) would have
+     become that person: their profile, hand-ins, Drive folder and inbox. */
+  if (email === String(MASTER_EMAIL).toLowerCase() || affForEmail(email))
+    return {ok: false, error: 'That address signs in with Google. Use "Sign in with Google", then set a password on your profile if you want one.'};
 
   var ssalt = Utilities.getUuid();
   tab('users').appendRow([email, String(p.clientSalt), ssalt, hashDk(p.dk, ssalt),
@@ -701,7 +718,7 @@ function doSignup(payload) {
                           'self sign-up', new Date(), aff.code, first, last, email]);
   bumpShared_(aff.code);
   var exp = Date.now() + SESSION_MS;
-  return {ok: true, session: signSession(email, exp), role: 'member',
+  return {ok: true, session: signSession(email, exp, sessionStamp_({serverSalt: ssalt})), role: 'member',
           username: email, name: (first + ' ' + last).trim(), email: email,
           aff: aff.code, affName: aff.name, expires: exp};
 }
@@ -722,13 +739,27 @@ function identify(body) {
     return gid;
   }
   if (body.session) {
-    var u = readSession(body.session);
-    if (!u) return {ok: false, error: 'Your session expired. Sign in again.'};
-    var rec = findUser(u);
+    var ss = readSession(body.session, true);
+    if (!ss) return {ok: false, error: 'Your session expired. Sign in again.'};
+    var rec = findUser(ss.user);
     if (!rec) return {ok: false, error: 'That account no longer exists.'};
-    return {ok: true, who: rec.username, role: rec.role, via: 'password',
+    if (ss.stamp !== null && ss.stamp !== sessionStamp_(rec))
+      return {ok: false, error: 'Your password was changed. Sign in again.'};
+    var pRole = rec.role, pAff = normAff(rec.affiliation || DEFAULT_AFF);
+    /* A password added to a Google account (setMyPassword) is the same person:
+       the role and club come from the Roles tab on every request, as the
+       Google door does, so a demotion or removal there applies here too. The
+       role copied into its Users row when it was made is not trusted. */
+    if (rec.createdBy === 'linked from Google' && rec.username === String(MASTER_EMAIL).toLowerCase()) {
+      pRole = 'master'; pAff = normAff(body.aff || DEFAULT_AFF);
+    } else if (rec.createdBy === 'linked from Google') {
+      var live = affForEmail(rec.username);
+      pRole = live && RANK[live.role] ? live.role : 'member';
+      if (live) pAff = live.aff;
+    }
+    return {ok: true, who: rec.username, role: pRole, via: 'password',
             name: (rec.first + ' ' + rec.last).trim() || rec.username,
-            aff: normAff(rec.affiliation || DEFAULT_AFF)};
+            aff: pAff};
   }
   var email, gName = '';
   try { var vt = verifiedToken_(body.token); email = vt && vt.email; gName = capName_((vt && vt.name) || ''); }
@@ -1014,12 +1045,31 @@ function doPost(e) {
       catch (err) { return out({ok: false, error: 'Sheet busy, try again.'}); }
     }
     var res, rebuild = false;
+    /* The page retries a request whose answer never arrived. If the first try
+       did land, its answer is still here under the same rid, and the write is
+       not done a second time (a message sent twice, a notice posted twice). */
+    var ridKey = !READ_ONLY[action] && typeof body.rid === 'string' && /^[a-z0-9]{6,40}$/.test(body.rid) ?
+      'rid:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, email + '|' + body.rid)).slice(0, 40) : null;
+    if (ridKey) {
+      var seen = null;
+      try { seen = CacheService.getScriptCache().get(ridKey); } catch (e) {}
+      if (seen) { try { if (lock) lock.releaseLock(); } catch (e) {} return out(JSON.parse(seen)); }
+    }
     try {
       res = dispatch(action, body.payload, email, role, id);
+      if (!READ_ONLY[action]) flush_();
+      if (ridKey && res && res.ok !== false) {
+        try { var js = JSON.stringify(res); if (js.length < 90000) CacheService.getScriptCache().put(ridKey, js, 600); } catch (e) {}
+      }
       /* A member's own folder is not part of what the club sees, and it is
          touched on every visit -- bumping for it would empty the cache for
          everyone each time a member opened the page. */
       if (!READ_ONLY[action] && clubWide_(action, body.payload)) { bumpShared_(id.aff || DEFAULT_AFF); rebuild = true; }
+      /* Master acting on another club: that club's cached snapshot is the one
+         that changed, so it is refreshed too (it served the old roster for up
+         to 25 minutes). */
+      var xField = CROSS_AFF_[action], xAff = xField && body.payload ? normAff(body.payload[xField] || '') : '';
+      if (xAff && xAff !== normAff(id.aff || DEFAULT_AFF) && res && res.ok !== false) { try { bumpShared_(xAff); } catch (e) {} }
       if (OWN_BITS_[action]) dropMe_(normAff(id.aff || DEFAULT_AFF), email);
       if (!READ_ONLY[action]) dropRoles_();
     } catch (err) {
@@ -1050,10 +1100,15 @@ function failRef_(where, err) {
   return {ok: false, error: 'Something went wrong on the server. Reference ' + ref + '.', ref: ref};
 }
 
+/* Actions that may name a club other than the caller's, and the payload field that names it. */
+var CROSS_AFF_ = {deleteSignup: 'aff', updateAffiliation: 'code', deleteAffiliation: 'code', setRole: 'club', purgeClub: 'code'};
+
 var READ_ONLY = {getAll: 1, whoami: 1, myProfile: 1, listUsers: 1, listRoles: 1,
                  listSignups: 1, listSubmissions: 1, getProfile: 1, memberCard: 1,
                  clubRoster: 1, formSchema: 1, formItems: 1, msgList: 1, myInbox: 1, linkedRead: 1, extList: 1,
-                 syncStatus: 1, ticketList: 1, discordList: 1, rideList: 1, batch: 1};
+                 syncStatus: 1, ticketList: 1, discordList: 1, rideList: 1, batch: 1,
+                 /* Only reads: as a write it took the lock and emptied the club's cache for every member opening Teams. */
+                 listTeamRequests: 1};
 
 /* ---- homework tracks (Fall 2026) ----
    Every member's homework is curated toward consulting ('c') or case
@@ -1197,11 +1252,17 @@ function writeReqs_(aff, list) {
   var r = cfgRow_('teamreqs:' + aff), j = JSON.stringify(list);
   if (r.row > 0) r.sh.getRange(r.row, 2).setValue(j); else r.sh.appendRow(['teamreqs:' + aff, j]);
 }
+/* Called from inside doPost, which already holds the script lock: releasing
+   it here let the next writer in before doPost had finished. Only a lock
+   taken here is let go here, after the writes are flushed. */
 function withLock_(fn) {
-  var l = LockService.getScriptLock();
-  if (!l.tryLock(10000)) return {ok: false, error: 'Busy -- try again in a moment.'};
-  try { return fn(); } finally { l.releaseLock(); }
+  var l = LockService.getScriptLock(), had = l.hasLock();
+  if (!had && !l.tryLock(10000)) return {ok: false, error: 'Busy -- try again in a moment.'};
+  try { return fn(); } finally { if (!had) { flush_(); l.releaseLock(); } }
 }
+/* Sheets buffers writes; Google's advice is to flush before letting the lock
+   go, or the next writer (and any reader caching a snapshot) sees old values. */
+function flush_() { try { SpreadsheetApp.flush(); } catch (e) {} }
 
 /* Officers see the whole club record. Members get the same record without
    the events kept for officers, the links to the club's own files (the
@@ -1320,8 +1381,8 @@ function refreshGcal_(aff, cfg, force) {
   var g = readGcal_(aff);
   if (!cfg || !cfg.gcalId) return g;
   if (!force && g.syncedAt && (new Date().getTime() - g.syncedAt) < GCAL_STALE_MS && g.calId === cfg.gcalId) return g;
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(force ? 10000 : 50)) return g;
+  var lock = LockService.getScriptLock(), hadG = lock.hasLock();
+  if (!hadG && !lock.tryLock(force ? 10000 : 50)) return g;
   try {
     var cal = null;
     try { cal = CalendarApp.getCalendarById(cfg.gcalId); } catch (e) { cal = null; }
@@ -1334,7 +1395,7 @@ function refreshGcal_(aff, cfg, force) {
   } catch (e) {
     g.error = String(e.message || e);
     return g;
-  } finally { lock.releaseLock(); }
+  } finally { if (!hadG) { flush_(); lock.releaseLock(); } }
 }
 /* What the page gets: officers see every event with its hidden state;
    members only ever receive what is shared with them. */
@@ -2022,12 +2083,13 @@ function dispatch(action, payload, email, role, id) {
         if (normAff(r.Affiliation) !== aff) return;
         prow = r;
       });
+      /* Officers' notes on a member stay with officers (memberRows_ blanks them the same way). */
+      if (mine && RANK[role] < RANK.admin) { mine = JSON.parse(JSON.stringify(mine)); mine.Notes = ''; }
       return {ok: true, profile: mine, points: pts, entries: evts,
               history: hist.slice(-25), aff: aff, role: role, who: email,
               answers: prow ? {year: prow.Year, track: prow.Track, mbti: prow.MBTI,
                                lead: prow.LeadInterest, notes: prow.FormNotes, avail: prow.Availability || '',
-                               bday: prow.Birthday ? Utilities.formatDate(
-                                 new Date(prow.Birthday), Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
+                               bday: bdayText_(prow.Birthday),
                                at: prow.FormAt} : null};
     }
 
@@ -2140,6 +2202,7 @@ function dispatch(action, payload, email, role, id) {
       }
       var clubNm = (findAff(aff) || {}).name || aff;
       var calName = clubNm + ' — chapter calendar';
+      var calWas = cCfg.gcalId || '';
 
       /* Writing the config back is its own step, because the calendar id has
          to survive even if the rest of this call does not. The first version
@@ -2267,6 +2330,18 @@ function dispatch(action, payload, email, role, id) {
          with members unless an officer has hidden it. Older versions kept
          those on the club record, marked pulled; they are dropped here. */
       var own = incoming.filter(function (ev) { return !ev.pulled; });
+      /* The page's copy can be older than the record: an event another officer
+         added since that page loaded is kept, not dropped. Deleting stays
+         setConfig's job (it takes events out of the record itself). */
+      var sent = {}, offS = {};
+      own.forEach(function (ev) { if (ev && ev.id) sent[String(ev.id)] = 1; });
+      (cCfg.seasonOff || []).forEach(function (x) { offS[String(x)] = 1; });
+      (cCfg.events || []).forEach(function (ev) {
+        if (!ev || !ev.id || ev.pulled || sent[String(ev.id)] || offS[String(ev.id)]) return;
+        /* After switching calendars an old Google id means nothing: the event goes out again next time. */
+        if (ev.gid && cCfg.gcalId !== calWas) { var c2 = {}; for (var k2 in ev) if (k2 !== 'gid') c2[k2] = ev[k2]; ev = c2; }
+        own.push(ev);
+      });
       cCfg.events = own;
       saveCfg();
       var gNow = {}, gErr = '';
@@ -2554,10 +2629,18 @@ function dispatch(action, payload, email, role, id) {
       if (rvP !== undefined && rvP !== null && rvP !== '') {
         awarded = Math.max(0, Math.min(999, Number(rvP) || 0));
         shR.getRange(hitRow, iR.Points + 1).setValue(awarded);
-        if (awarded > 0) {
+        /* Only the difference from what this hand-in already earned is logged:
+           checking it again, or unchecking and re-checking, used to pay out
+           again, and a corrected grade added to the old one. */
+        var before = 0;
+        readScoped('pointsLog', aff).forEach(function (r) {
+          if (String(r.ActionId) === 'work:' + rvW && flatR(r.MemberName) === flatR(rvN)) before += Number(r.Points) || 0;
+        });
+        var delta = awarded - before;
+        if (delta !== 0) {
           appendRows('pointsLog', [{Timestamp: new Date(), MemberName: rvN,
-            ActionId: 'work:' + rvW, ActionLabel: title || 'Assignment',
-            Points: awarded, Track: '', Org: orgR, Affiliation: aff}]);
+            ActionId: 'work:' + rvW, ActionLabel: (title || 'Assignment') + (before ? ' (regraded)' : ''),
+            Points: delta, Track: '', Org: orgR, Affiliation: aff}]);
         }
       }
       return {ok: true, status: rvS, points: awarded};
@@ -2662,6 +2745,27 @@ function dispatch(action, payload, email, role, id) {
         return {ok: false, error: 'That picture could not be used. Choose a JPEG or PNG.'};
       var shP = tab('profiles'), vP = shP.getDataRange().getValues();
       var idxP = {}; for (var c0 = 0; c0 < vP[0].length; c0++) idxP[String(vP[0][c0])] = c0;
+      /* The roster, homework, PM and carpool checks recognise a member by their
+         name, so a name another account in this club already goes by is not
+         theirs to take: it would make them that person to the server. */
+      if (pf || pl) {
+        var fl = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+        var curP = profileName_(aff, pE).split(' '), wantN = fl((pf || curP[0] || '') + ' ' + (pl || curP.slice(1).join(' ') || ''));
+        var taken = false;
+        for (var q0 = 1; q0 < vP.length && !taken; q0++) {
+          if (String(vP[q0][idxP.Email]).toLowerCase() === pE || normAff(vP[q0][idxP.Affiliation]) !== aff) continue;
+          if (fl(vP[q0][idxP.FirstName] + ' ' + vP[q0][idxP.LastName]) === wantN) taken = true;
+        }
+        if (!taken) readTab('users').forEach(function (u) {
+          var ue = String(u.Email || u.Username || '').toLowerCase();
+          if (ue !== pE && normAff(u.Affiliation || DEFAULT_AFF) === aff && fl((u.FirstName || '') + ' ' + (u.LastName || '')) === wantN) taken = true;
+        });
+        if (wantN && taken) return {ok: false, error: 'Another account in this club already goes by that name. Ask an officer if it is yours.'};
+      }
+      /* A birthday is a plain date, kept as text: a Date cell moved a day when
+         the sheet's and the script's time zones differ, and junk broke myProfile. */
+      if ((payload || {}).bday !== undefined && payload.bday !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(payload.bday)))
+        return {ok: false, error: 'Birthdays look like 2006-04-21.'};
       for (var i0 = 1; i0 < vP.length; i0++) {
         if (String(vP[i0][idxP.Email]).toLowerCase() !== pE) continue;
         if (normAff(vP[i0][idxP.Affiliation]) !== aff) continue;
@@ -2679,7 +2783,7 @@ function dispatch(action, payload, email, role, id) {
         if (pay.notes !== undefined && idxP.FormNotes !== undefined)
           shP.getRange(i0 + 1, idxP.FormNotes + 1).setValue(String(pay.notes).slice(0, 300));
         if (pay.bday !== undefined && idxP.Birthday !== undefined)
-          shP.getRange(i0 + 1, idxP.Birthday + 1).setValue(String(pay.bday).slice(0, 10));
+          shP.getRange(i0 + 1, idxP.Birthday + 1).setValue(pay.bday ? "'" + String(pay.bday).slice(0, 10) : '');
         if (pay.availability !== undefined && idxP.Availability !== undefined)
           shP.getRange(i0 + 1, idxP.Availability + 1).setValue(String(pay.availability).slice(0, 120));
         if (pay.prefs !== undefined && idxP.Prefs !== undefined) {
@@ -2706,7 +2810,7 @@ function dispatch(action, payload, email, role, id) {
       if (pay0.notes !== undefined && idxP.FormNotes !== undefined)
         rowP[idxP.FormNotes] = String(pay0.notes).slice(0, 300);
       if (pay0.bday !== undefined && idxP.Birthday !== undefined)
-        rowP[idxP.Birthday] = String(pay0.bday).slice(0, 10);
+        rowP[idxP.Birthday] = pay0.bday ? "'" + String(pay0.bday).slice(0, 10) : '';
       if (pay0.availability !== undefined && idxP.Availability !== undefined)
         rowP[idxP.Availability] = String(pay0.availability).slice(0, 120);
       if (pay0.prefs !== undefined && idxP.Prefs !== undefined) {
@@ -2735,7 +2839,7 @@ function dispatch(action, payload, email, role, id) {
         return {ok: true, updated: true};
       }
       tab('users').appendRow([mE, msalt, ss2, hashDk(mdk, ss2),
-        Number((payload || {}).iterations) || PBKDF2_ITERS, role, 0, '',
+        Number((payload || {}).iterations) || PBKDF2_ITERS, 'member', 0, '',
         'linked from Google', new Date(), aff,
         capName_((payload || {}).firstName), capName_((payload || {}).lastName), mE]);
       return {ok: true, created: true};
@@ -2973,6 +3077,14 @@ function dispatch(action, payload, email, role, id) {
       }
       if (srcCfg) {
         delete srcCfg.formUrl; delete srcCfg.sheetUrl; delete srcCfg.formId;
+        /* Everything else that points at the old club's own files, calendar
+           and inboxes stays with it: the copy would have read the old club's
+           response sheet and written into its calendar and carpool sheet. */
+        ['sheetId', 'formEditUrl', 'ownerEmail', 'gcalId', 'gcalUrl', 'gcalLinked', 'rideForm', 'handinTo', 'calHide']
+          .forEach(function (k) { delete srcCfg[k]; });
+        /* Its events come along, without the old calendar's ids or the copies pulled from it. */
+        srcCfg.events = (srcCfg.events || []).filter(function (e) { return e && !e.pulled; })
+          .map(function (e) { var c = {}; for (var k in e) if (k !== 'gid') c[k] = e[k]; return c; });
         srcCfg.clubName = fn;
         cfgSheet.appendRow(['club:' + fc, JSON.stringify(srcCfg)]);
       }
@@ -3190,6 +3302,12 @@ function dispatch(action, payload, email, role, id) {
           if (normAff(v[r3][col]) === pc) { sh.deleteRow(r3 + 1); cnt++; }
         wiped[k] = cnt;
       });
+      /* The sync's memory of what both sides agreed on would read every purged
+         attendance mark as "removed here" and clear it from the chapter's
+         attendance sheet (or stop every run). Forgetting it means the next
+         sync reads the sheet afresh, which never deletes anything. */
+      if (wiped.attendance && typeof syncBaseWrite_ === 'function') { try { syncBaseWrite_(pc, 'attendance', {}); } catch (e) {} }
+      bumpShared_(pc);
       return {ok: true, purged: pc, wiped: wiped};
     }
 
@@ -3825,10 +3943,21 @@ function dispatch(action, payload, email, role, id) {
         if (r.MBTI) r.MBTI = fmtMbti_(r.MBTI);
         return r;
       });
-      sh.clear();
-      sh.getRange(1, 1, 1, cols.length).setValues([cols]);
+      /* Written over the old rows in one go, then only the leftover rows
+         cleared. Clearing the sheet first left it empty, for every club, if
+         anything failed before the rows were written back. Columns past the
+         known ones are blanked as clear() used to, header kept. */
+      var width = Math.max(cols.length, sh.getLastColumn()), oldN = sh.getLastRow();
+      var head = cols.slice();
+      if (width > cols.length) head = head.concat(sh.getRange(1, cols.length + 1, 1, width - cols.length).getValues()[0]);
+      var block = [head].concat(others.concat(mine).map(function (o) {
+        var row = cols.map(function (c) { return o[c] === undefined ? '' : o[c]; });
+        while (row.length < width) row.push('');
+        return row;
+      }));
+      sh.getRange(1, 1, block.length, width).setValues(block);
+      if (oldN > block.length) sh.getRange(block.length + 1, 1, oldN - block.length, width).clearContent();
       sh.setFrozenRows(1);
-      appendRows('teams', others.concat(mine));
       return {ok: true, wrote: mine.length, kept: others.length};
     }
 
@@ -4417,6 +4546,12 @@ function dropMe_(aff, email) {
 
 /* The name a member registered with, for labels other people read. Asked on
    every request from a Google account, so it comes from the cache too. */
+/* Birthdays saved before 2026-12 are Date cells; newer ones are text. */
+function bdayText_(v) {
+  if (!v) return '';
+  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : '';
+  try { return Utilities.formatDate(new Date(v), SpreadsheetApp.openById(SHEET_ID).getSpreadsheetTimeZone(), 'yyyy-MM-dd'); } catch (e) { return ''; }
+}
 function profileName_(aff, email) {
   var k = String(email || '').toLowerCase();
   var names = shared_('names', aff, function () {
@@ -4745,7 +4880,10 @@ function dashDeliver_(aff, msg, people) {
       try { me = Session.getEffectiveUser().getEmail(); } catch (e) {}
       for (var i = 0; i < list.length; i += 45) {
         MailApp.sendEmail({to: me || list[i], bcc: list.slice(i, i + 45).join(','), subject: msg.title,
-                           body: msg.body + '\n\nOpen the dashboard: ' + SITE_URL_ + (msg.url || '/dash#inbox'),
+                           /* Says who sent it and why, and how to stop: a club email with no way out reads as spam. */
+                           body: msg.body + '\n\nOpen the dashboard: ' + SITE_URL_ + (msg.url || '/dash#inbox') +
+                                 '\n\n--\nSent by the officers of ' + ((findAff(aff) || {}).name || 'your club') +
+                                 ' through the Org System, because you are a member. To stop these emails, reply and ask an officer.',
                            name: (findAff(aff) || {}).name || 'Org System'});
       }
       res.mailed = list.length;

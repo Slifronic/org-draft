@@ -417,7 +417,7 @@ function obVia() {
   var v = RAW && RAW.all && RAW.all.via;
   if (v) return v;
   if (DEMO) return /[?&]via=password/.test(location.search) ? 'password' : 'google';
-  return /^v1\./.test(lsGet(KEYS.session) || '') ? 'password' : 'google';
+  return /^v[12]\./.test(lsGet(KEYS.session) || '') ? 'password' : 'google';
 }
 function obPhoto(v) { var s = String(v == null ? '' : v).trim(); return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(s) ? s : ''; }
 /* The classic page's normName: recognitions are filed under it. */

@@ -12,6 +12,8 @@ var LK = {q: '', edit: null};
   var at = 0;
   NAV.forEach(function (n, i) { if (n.id === 'calendar') at = i + 1; });
   NAV.splice(at, 0, {id: 'links', label: 'Links', short: 'Links', group: 'Chapter'});
+  /* The sidebar draws icon(n.id): without this the Links row had none. */
+  if (!ICONS.links) ICONS.links = ICONS.link;
 })();
 
 function lkSafe(u) { u = String(u || '').trim(); return /^https?:\/\/[^\s<>"]+$/i.test(u) || /^\/[^\s<>"]*$/.test(u) ? u : ''; }
