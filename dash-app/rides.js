@@ -284,7 +284,7 @@ ACT_EXT.rideFormMake = function () {
 };
 ACT_EXT.rideCopy = function () {
   var u = (M.cfg.rideForm || {}).formUrl || '';
-  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Link copied.'); }, function () { toast(u); });
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { copiedMark(); toast('Link copied.'); }, function () { toast(u); });
 };
 /* Prints a page with only the code on it (#qrprint; see the print rules in app.css). */
 ACT_EXT.ridePrint = function () {

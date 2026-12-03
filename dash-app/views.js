@@ -72,7 +72,8 @@ function forChips(target) {
   return '<span class="for">' + parts.join(t.every ? ' + ' : ' · ') + '</span>';
 }
 function empty(title, body, btn) {
-  return '<div class="empty"><p class="et">' + esc(title) + '</p>' + (body ? '<p>' + esc(body) + '</p>' : '') + (btn || '') + '</div>';
+  var ei = typeof emptyIcon === 'function' ? emptyIcon(title) : null;
+  return '<div class="empty">' + (ei ? '<span class="ei' + (ei[1] ? ' ' + ei[1] : '') + '" aria-hidden="true">' + icon(ei[0]) + '</span>' : '') + '<p class="et">' + esc(title) + '</p>' + (body ? '<p>' + esc(body) + '</p>' : '') + (btn || '') + '</div>';
 }
 function avatar(p) {
   var b = String(p.name || '?').split(/\s+/);
@@ -115,13 +116,13 @@ function greeting() {
 }
 function homeHead(name, acts) {
   var d = new Date().toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'});
-  return '<section class="homehead"><div><p class="hd">' + esc(d) + '</p><h2>' + esc(greeting()) + ', ' + esc(name) + '</h2></div>' +
+  return '<section class="homehead"><div><p class="hd">' + esc(d) + '</p><h2>' + esc(greeting()) + ', ' + esc(name) + '</h2>' + nextUp(!M.officer) + '</div>' +
     (acts ? '<div class="qa">' + acts + '</div>' : '') + '</section>';
 }
 /* One figure: what it is, the number, a line of context, and where to go. */
 function kpi(label, value, ctx, href, tone, pct) {
-  return '<a class="kpi' + (tone ? ' ' + tone : '') + '" href="' + href + '"><span class="kl">' + esc(label) + '</span><span class="kv num" data-to="' + (typeof value === 'number' ? value : '') + '">' + esc(value) + '</span>' +
-    (pct != null ? '<span class="bar' + (pct >= 99.5 || tone === 'good' ? ' ok' : '') + '"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>' : '') +
+  return '<a class="kpi' + (tone ? ' ' + tone : '') + (pct != null ? ' hasring' : '') + '" href="' + href + '"><span class="kl">' + esc(label) + '</span><span class="kv num" data-to="' + (typeof value === 'number' ? value : '') + '">' + esc(value) + '</span>' +
+    (pct != null ? ring(pct, pct >= 99.5 || tone === 'good' ? 'ok' : tone, label) : '') +
     '<span class="kc">' + ctx + '</span></a>';
 }
 /* After SFBLC, Home's second figure is the member contract: who is in good standing (pbl.js). */
@@ -255,7 +256,7 @@ function overviewMember() {
   }).join('') + '</ul>' : empty('All handed in', 'Nice. New assignments show up here.')) + '</section>';
   if (!over) h += checklistCard(true);
   h += '<section class="card"><header><h3>Your Org</h3><a href="#orgs">Orgs</a></header>' + (org ?
-    '<p class="tn">' + esc(org.name) + '</p><dl class="facts"><dt>Org Cup</dt><dd>' + plural(org.cups, 'cup') + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) + '</dd>' +
+    '<p class="tn">' + esc(org.name) + '</p>' + avatarStack(org.members.map(function (p) { return p.name; }), 8) + '<dl class="facts"><dt>Org Cup</dt><dd>' + plural(org.cups, 'cup') + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) + '</dd>' +
     '<dt>Members</dt><dd>' + org.members.length + '</dd><dt>EBOD contact</dt><dd>' + esc(org.ebod || 'Not set yet') + '</dd></dl>' : empty('No Org yet', 'Orgs are formed at bootcamp 1.')) + '</section>';
   h += myStandingCard();
   h += '<section class="card"><header><h3>Messages</h3><a href="#messages">Inbox</a></header>' + inboxList(3) + '</section>';

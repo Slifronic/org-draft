@@ -25,6 +25,7 @@ VIEWS.orgs = function () {
       '<span class="on">' + esc(o.name) + '</span>' +
       '<span class="ostats"><span><b class="fig">' + o.members.length + '</b>members</span><span><b class="fig">' + o.cups + '</b>' + (o.cups === 1 ? 'cup' : 'cups') + '</span>' +
       (o.rate !== null ? '<span><b class="fig">' + Math.round(o.rate * 100) + '%</b>on time</span>' : '') + '</span>' +
+      avatarStack(o.members.map(function (p) { return p.name; }), 7) +
       '<span class="meta">' + (o.ebod ? 'EBOD contact: ' + esc(o.ebod) : 'No EBOD contact yet') + ' · ' + plural(y2.length, '2nd year') + '</span>' + icon('arrow', 'go') + '</button>';
   }).join('') + '</div>';
   return h;
@@ -230,7 +231,7 @@ SUBMIT_EXT.calSave = function (f) {
   saveCfg({events: (M.cfg.events || []).concat([e])}, 'Added to the calendar.');
 };
 ACT_EXT.copy = function (el, d) {
-  (navigator.clipboard ? navigator.clipboard.writeText(d.v) : Promise.reject()).then(function () { toast('Copied.'); }, function () { toast('Could not copy. Long-press to copy instead.', true); });
+  (navigator.clipboard ? navigator.clipboard.writeText(d.v) : Promise.reject()).then(function () { copiedMark(); toast('Copied.'); }, function () { toast('Could not copy. Long-press to copy instead.', true); });
 };
 
 /* ---------------- Org Cup ---------------- */

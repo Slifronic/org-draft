@@ -52,7 +52,7 @@ function boot() {
   applyTheme();
   var saved = bootSaved();
   if (saved) { start(saved.raw, true); document.body.classList.add('stale'); }
-  else $('view').innerHTML = '<div class="loading"><span></span><span></span><span></span></div>';
+  else $('view').innerHTML = skeleton();
   loadAll().then(function (raw) {
     document.body.classList.remove('stale');
     if (raw.err) { lsSet(KEYS.boot, null); return signedOut(raw.err); }
@@ -137,6 +137,7 @@ function render(fresh) {
   keep();
   drawNav();
   tickStats();
+  kitAfter(fresh);
   if (fresh) window.scrollTo(0, 0);
 }
 /* Fields edited in place (data-fk) keep what is being typed, and the focus, across a redraw. */
@@ -328,6 +329,13 @@ function toast(msg, bad, undo) {
   var t = $('toast');
   if (toast.pending) { var p = toast.pending; toast.pending = null; p(); }
   t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '') + (undo ? ' act' : '');
+  /* Good news gets a check that pops (motion:pop-in, exaggerated feedback). */
+  if (!bad && !undo) {
+    var ok = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    ok.setAttribute('class', 'ic tok'); ok.setAttribute('viewBox', '0 0 24 24'); ok.setAttribute('aria-hidden', 'true'); ok.innerHTML = ICONS.check;
+    t.insertBefore(ok, t.firstChild);
+    if (ok.animate && !reduced()) ok.animate([{scale: '0'}, {scale: '1.15', offset: .6}, {scale: '1'}], {duration: 320, delay: 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards'});
+  }
   if (undo) {
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = 'Undo';

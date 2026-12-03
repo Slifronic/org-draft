@@ -355,7 +355,7 @@ ACT_EXT.rlPmCopy = function (el, d) {
       '<div class="sheetacts"><button class="btn ghost" data-act="closeSheet">Done</button></div>');
   };
   try {
-    navigator.clipboard.writeText(txt).then(function () { toast('Copied ' + plural((t.members || []).length, 'name') + '.'); }, show);
+    navigator.clipboard.writeText(txt).then(function () { copiedMark(); toast('Copied ' + plural((t.members || []).length, 'name') + '.'); }, show);
   } catch (e) { show(); }
 };
 var rlConsultBase = VIEWS.consulting;

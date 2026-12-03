@@ -1613,3 +1613,82 @@ p,.meta,.empty{text-wrap:pretty}
 /* press ripple layer (app.js ripple) */
 .ripplebox{position:fixed;pointer-events:none;overflow:hidden;z-index:40}
 .ripplebox i{position:absolute;border-radius:50%;background:currentColor}
+
+/* ================= component kit (kit.js) ================= */
+/* 1. progress ring (skiper:skiper89, vengeance:progress) */
+.kpi{position:relative;isolation:isolate}
+.kpi.hasring .kl,.kpi.hasring .kv{padding-right:52px}
+.ring{position:absolute;top:14px;right:14px;width:44px;height:44px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.2}
+.ring .rt{stroke:var(--raise)}
+.ring .rf{stroke:var(--slate);stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)}
+.ring.ok .rf{stroke:var(--ok)}.ring.warn .rf{stroke:var(--compete)}.ring.bad .rf{stroke:var(--redtext,var(--flag))}
+.ring text{transform:rotate(90deg);transform-origin:18px 18px;text-anchor:middle;font:700 9.5px var(--font);fill:var(--slate);font-variant-numeric:tabular-nums}
+/* 2. sliding indicator (vengeance:tabs) */
+.subtabs,.seg{position:relative}
+.subtabs>.slider{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);border-radius:2px;pointer-events:none;transition:transform .26s cubic-bezier(.2,.8,.2,1),width .26s cubic-bezier(.2,.8,.2,1)}
+[data-theme^="phi"] .subtabs>.slider{background:var(--red)}
+.subtabs.slid a.on{border-color:transparent!important}
+.seg>.slider{position:absolute;left:0;top:3px;bottom:3px;background:var(--fill);pointer-events:none;z-index:0;transition:transform .26s cubic-bezier(.2,.8,.2,1),width .26s cubic-bezier(.2,.8,.2,1)}
+.seg.slid>button{position:relative;z-index:1;transition:color .2s}
+.seg.slid>button.on{background:transparent!important}
+/* 3. pointer spotlight (snippet:spotlight) */
+.kpi::after,.navcard::after,.orgcard::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:0;transition:opacity .25s ease;
+  background:radial-gradient(220px 160px at var(--mx,-999px) var(--my,-999px),color-mix(in srgb,var(--accent) 12%,transparent),transparent 70%)}
+.navcard,.orgcard{isolation:isolate}
+@media (hover:hover){.kpi:hover::after,.navcard:hover::after,.orgcard:hover::after{opacity:1}}
+/* 4. skeleton (vengeance:skeleton, ux:exp-0) */
+.skel{display:flex;flex-direction:column;gap:18px;animation:late 0s .3s both}
+.skhead,.skel .kpi,.skel .card{display:flex;flex-direction:column;gap:10px}
+.sk{display:block;border-radius:6px;background:var(--raise);position:relative;overflow:hidden}
+.sk::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 7%,transparent),transparent);animation:shimmer 1.3s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.sk.h10{height:10px}.sk.h12{height:12px}.sk.h16{height:16px}.sk.h28{height:28px}
+.sk.w30{width:30%}.sk.w40{width:40%}.sk.w50{width:50%}.sk.w60{width:60%}.sk.w70{width:70%}.sk.w80{width:80%}.sk.w90{width:90%}.sk.w100{width:100%}
+/* 5. empty states (vengeance:empty, motion:pop-in) */
+.empty .ei{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--raise);border:1px solid var(--hair);color:var(--slate)}
+.empty .ei .ic{width:20px;height:20px}
+.empty .ei.ok{background:var(--goodwash);color:var(--ok);border-color:transparent}
+.empty .ei.pop{animation:popin .42s cubic-bezier(.2,.8,.2,1) both}
+@keyframes popin{0%{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.12)}100%{transform:scale(1)}}
+/* 6. avatar stacks (vengeance:elastic-stack) */
+.avstack{display:flex;align-items:center;padding-left:8px;margin:4px 0 8px}
+.avstack .av{margin-left:-8px;width:30px;height:30px;font-size:11px;border:2px solid var(--card);transition:transform .2s cubic-bezier(.34,1.56,.64,1);position:relative}
+.avstack .av:hover{transform:translateY(-3px) scale(1.1);z-index:2}
+.av.tint{background:color-mix(in srgb,hsl(var(--h) 65% 50%) 20%,var(--raise))!important;color:color-mix(in srgb,hsl(var(--h) 60% 40%) 75%,var(--ink))!important;font-family:var(--font)!important;font-size:11px!important;letter-spacing:0!important}
+.av.more{background:var(--raise);color:var(--slate);font-size:11px}
+.orgcard:has(.avstack){height:auto;min-height:200px}
+.orgcard .avstack{margin:0}
+.orgcard .avstack .av{border-color:var(--card);width:26px;height:26px;font-size:10px!important}
+.orgcard.mine .avstack .av{border-color:var(--wash)}
+.homehead>div{min-width:0;max-width:100%}
+/* 7. next up (countdown) */
+.nextup{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:6px 12px 6px 10px;border:1px solid var(--hair);border-radius:999px;background:var(--card);text-decoration:none;color:var(--slate);font-size:13.5px;max-width:100%;min-width:0}
+.nextup:hover{border-color:var(--rule)}
+.nextup .nd{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none;position:relative}
+.nextup.soon .nd{background:var(--ok)}
+.nextup.soon .nd::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--ok);animation:pulse 1.8s cubic-bezier(.2,.8,.2,1) infinite}
+@keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.8);opacity:0}}
+.nextup .nl{font-weight:700;color:var(--ink);text-transform:uppercase;font-size:11px;letter-spacing:.06em}
+.nextup .nt{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nextup .nw{font-variant-numeric:tabular-nums;white-space:nowrap}
+.nextup .nwh{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:var(--mute)}
+.nextup .nwh .ic{width:13px;height:13px}
+@media (max-width:600px){.nextup .nwh{display:none}}
+/* 8. tooltips (vengeance:tooltip, ux:hover-delay) */
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--fill);color:var(--onfill);font-size:12.5px;font-weight:600;padding:5px 9px;border-radius:8px;max-width:260px;opacity:0;transform:translateY(3px);transition:opacity .14s cubic-bezier(.2,.8,.2,1),transform .14s cubic-bezier(.2,.8,.2,1);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#tip.show{opacity:1;transform:none}
+#tip.below{transform:translateY(-3px)}#tip.below.show{transform:none}
+/* 9. toast check */
+#toast .tok{width:18px;height:18px;flex:none;color:var(--ok)}
+/* 12. border beam on the urgent figure (vengeance:border-beam) */
+@property --beam{syntax:'<angle>';inherits:false;initial-value:0deg}
+.kpi.bad::before{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;
+  background:conic-gradient(from var(--beam),transparent 0 72%,var(--redtext,var(--flag)) 86%,transparent 96%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:beam 4.5s linear infinite}
+@keyframes beam{to{--beam:360deg}}
+/* 13. copied */
+.copied{color:var(--ok)!important}
+@media (prefers-reduced-motion:reduce){.kpi.bad::before,.nextup.soon .nd::after,.sk::after{animation:none}}
+[data-motion="calm"] .kpi.bad::before,[data-motion="calm"] .nextup.soon .nd::after,[data-motion="calm"] .sk::after{animation:none}

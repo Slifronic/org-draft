@@ -110,7 +110,7 @@ document.addEventListener('input', function (e) {
 });
 ACT_EXT.lkCopy = function (el, d) {
   var u = d.url.charAt(0) === '/' ? location.origin + d.url : d.url;
-  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Link copied.'); }, function () { toast(u); });
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { copiedMark(); toast('Link copied.'); }, function () { toast(u); });
 };
 function lkForm(l) {
   l = l || {group: 'Start here'};
