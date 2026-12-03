@@ -350,6 +350,50 @@ toast.hold = function () { if (!/\bshow\b/.test($('toast').className)) return; c
   t.addEventListener('pointerleave', function () { if (/\bshow\b/.test(t.className) && !t.contains(document.activeElement)) toast.run(); });
   t.addEventListener('focusout', function (e) { if (/\bshow\b/.test(t.className) && !t.contains(e.relatedTarget)) toast.run(); });
 })();
+/* Press feedback on everything clickable. The press is vengeance:animated-button's
+   (scale .955 down, cards .98, then a release that pops 4% past its size and settles), plus a ripple
+   from the point pressed (UI-PLAYBOOK: water ripples, exaggerated feedback,
+   press 100-150 ms). Uses the `scale` property and a ripple layer outside the
+   element, so no element's own transform, overflow or layout changes. Keys
+   get the pop without the ripple. Nothing under reduced motion. */
+var PRESS_SEL = 'button, .btn, .chip, .kpi, .navcard, .orgcard, .sidenav a, .tabbar a, .morenav a, .qbtn, .searchbtn, .switch, a.card, .ocp';
+function pressTarget(t) {
+  var el = t && t.closest ? t.closest(PRESS_SEL) : null;
+  return !el || el.disabled || el.closest('#toast') || el.getAttribute('aria-disabled') === 'true' ? null : el;
+}
+function pressDepth(el) { return el.offsetWidth > 200 && el.offsetHeight > 70 ? .98 : .955; }
+function popBack(el, from) {
+  var over = from < .97 ? '1.04' : '1.012';   // pops past its size, then settles
+  el.animate([{scale: String(from)}, {scale: over, offset: .45}, {scale: '1'}], {duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)'});
+}
+function ripple(el, x, y) {
+  var r = el.getBoundingClientRect();
+  if (r.width < 40 || r.height < 28) return;
+  var cs = getComputedStyle(el), box = document.createElement('span'), dot = document.createElement('i');
+  var d = 2 * Math.hypot(Math.max(x - r.left, r.right - x), Math.max(y - r.top, r.bottom - y));
+  box.className = 'ripplebox';
+  box.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + cs.borderRadius + ';color:' + cs.color;
+  dot.style.cssText = 'left:' + (x - r.left - d / 2) + 'px;top:' + (y - r.top - d / 2) + 'px;width:' + d + 'px;height:' + d + 'px';
+  box.appendChild(dot); document.body.appendChild(box);
+  dot.animate([{transform: 'scale(0)', opacity: .26}, {transform: 'scale(1)', opacity: 0}],
+    {duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)'}).onfinish = function () { box.remove(); };
+}
+document.addEventListener('pointerdown', function (e) {
+  if (e.button > 0 || reduced()) return;
+  var el = pressTarget(e.target); if (!el || !el.animate) return;
+  var depth = pressDepth(el);
+  var held = el.animate([{scale: '1'}, {scale: String(depth)}], {duration: 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards'});
+  var up = function () {
+    document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', up, true);
+    held.cancel(); popBack(el, depth);
+  };
+  document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+  ripple(el, e.clientX, e.clientY);
+}, true);
+document.addEventListener('click', function (e) {
+  if (e.detail !== 0 || reduced()) return;   // keyboard (Enter/Space) activation
+  var el = pressTarget(e.target); if (el && el.animate) popBack(el, pressDepth(el));
+}, true);
 /* motion:impact-shake: a refused save shakes the open sheet once, small and
    quick, so the eye goes back to the form. Off under reduced motion. Uses the
    `translate` property so it never fights the sheet's own transform. */

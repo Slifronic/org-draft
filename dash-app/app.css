@@ -1609,3 +1609,7 @@ p,.meta,.empty{text-wrap:pretty}
   .sheet::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--rule);margin:-10px auto 12px}
   .sheet{overscroll-behavior:contain}
 }
+
+/* press ripple layer (app.js ripple) */
+.ripplebox{position:fixed;pointer-events:none;overflow:hidden;z-index:40}
+.ripplebox i{position:absolute;border-radius:50%;background:currentColor}
