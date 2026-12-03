@@ -44,7 +44,8 @@ var NEEDS = {
   msgList: 'admin', msgSend: 'admin', msgCancel: 'admin', myInbox: 'member', sfCheck: 'member',
   linkedRead: 'admin', extRequest: 'member', extList: 'admin', extDecide: 'admin',
   syncStatus: 'admin', syncNow: 'admin', ticketList: 'admin', ticketDecide: 'admin', discordList: 'admin', discordLink: 'admin',
-  rideList: 'member', rideSave: 'member', rideAssign: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin'
+  rideList: 'member', rideSave: 'member', rideAssign: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
+  formInfo: 'admin', formSuggest: 'admin', formWho: 'admin', myForms: 'member'
 };
 /* The script runs as its owner, so anything it creates is owned by the master
    account and the officer who asked for it cannot open the form or read a
@@ -1107,6 +1108,7 @@ var READ_ONLY = {getAll: 1, whoami: 1, myProfile: 1, listUsers: 1, listRoles: 1,
                  listSignups: 1, listSubmissions: 1, getProfile: 1, memberCard: 1,
                  clubRoster: 1, formSchema: 1, formItems: 1, msgList: 1, myInbox: 1, linkedRead: 1, extList: 1,
                  syncStatus: 1, ticketList: 1, discordList: 1, rideList: 1, batch: 1,
+                 formInfo: 1, formSuggest: 1, formWho: 1, myForms: 1,
                  /* Only reads: as a write it took the lock and emptied the club's cache for every member opening Teams. */
                  listTeamRequests: 1};
 
@@ -3594,6 +3596,35 @@ function dispatch(action, payload, email, role, id) {
       return {ok: true, ext: erItem};
     }
     case 'extList': return {ok: true, ext: dashRow_('ext:' + aff, [])};
+
+    /* Forms page (dash-app/forms.js). Officers list the club's Google Forms in
+       the club record (cfg.forms); the script reads a form only when the club
+       account can edit it. A member gets back only their own response, an
+       officer only who answered, never anyone's answers. */
+    case 'formInfo': return formInfo_(String((payload || {}).url || ''));
+    case 'formSuggest': return formSuggest_(aff);
+    case 'formWho': {
+      var fwF = formOf_(aff, (payload || {}).id);
+      if (!fwF) return {ok: false, error: 'That form is not on the Forms page.'};
+      var fwX = formIndex_(fwF.formId);
+      if (!fwX) return {ok: false, error: 'The club account cannot open this form. Share it with the club account as an editor.'};
+      return {ok: true, keys: Object.keys(fwX.byKey), total: fwX.total};
+    }
+    case 'myForms': {
+      var mfMe = ['e:' + String(email).toLowerCase().trim(), 'n:' + flatName_(id.name || email)];
+      var mfOut = {};
+      ((clubCfg_(aff) || {}).forms || []).forEach(function (f) {
+        if (!f || !f.id) return;
+        if (!f.formId) { mfOut[f.id] = {readable: false}; return; }
+        var x = formIndex_(f.formId, !!(payload || {}).fresh);
+        if (!x) { mfOut[f.id] = {readable: false}; return; }
+        var hit = null;
+        mfMe.forEach(function (k) { var r = x.byKey[k]; if (r && (!hit || r.at > hit.at)) hit = r; });
+        mfOut[f.id] = {readable: true, canEdit: x.canEdit, answered: !!hit,
+                       at: hit ? hit.at : '', answers: hit ? hit.answers : [], edit: hit && x.canEdit ? hit.edit : ''};
+      });
+      return {ok: true, forms: mfOut};
+    }
     case 'extDecide': {
       var edP = payload || {}, edL = dashRow_('ext:' + aff, []), edHit = null;
       edL.forEach(function (x) { if (x.id === String(edP.id || '')) { x.status = edP.ok ? 'approved' : 'declined'; x.by = id.name || email; x.decidedAt = new Date().toISOString(); x.note = dashClean_(edP.note, 200); edHit = x; } });
@@ -5125,4 +5156,101 @@ function linkedReadFresh_(p, id) {
               .filter(function (row) { return row.some(function (x) { return String(x).trim(); }); })};
   });
   return {ok: true, title: ss.getName(), tabs: out};
+}
+
+
+/* ---- Forms page ----
+   A Google Form is read through FormApp, which needs the club account to be
+   able to edit it; a link to anyone else's form is kept as a plain link. */
+function formIdOf_(url) {
+  var m = String(url || '').match(/\/forms\/d\/(?!e\/)([\w-]{20,})/);
+  return m ? m[1] : '';
+}
+function formInfo_(url) {
+  url = String(url || '').trim();
+  if (!/^https:\/\/(docs\.google\.com\/forms|forms\.gle)\//.test(url)) return {ok: false, error: 'Paste a Google Forms link.'};
+  var form = null, fid = formIdOf_(url);
+  try { form = fid ? FormApp.openById(fid) : FormApp.openByUrl(url); } catch (e) { form = null; }
+  if (!form) return {ok: true, readable: false, url: url, formId: ''};
+  return {ok: true, readable: true, formId: form.getId(), title: form.getTitle(), url: form.getPublishedUrl(),
+          canEdit: form.canEditResponse(), collectsEmail: form.collectsEmail(), responses: form.getResponses().length,
+          open: form.isAcceptingResponses()};
+}
+/* Forms the club already uses: the sign-up form and the forms behind its linked sheets. */
+function formSuggest_(aff) {
+  var cfg = clubCfg_(aff) || {}, have = {}, out = [], seen = {};
+  (cfg.forms || []).forEach(function (f) { if (f && f.formId) have[f.formId] = 1; });
+  var add = function (form, from) {
+    if (!form) return;
+    var id = form.getId();
+    if (have[id] || seen[id]) return;
+    seen[id] = 1;
+    out.push({formId: id, title: form.getTitle(), url: form.getPublishedUrl(), from: from, responses: form.getResponses().length});
+  };
+  if (cfg.formId) { try { add(FormApp.openById(cfg.formId), 'The sign-up form'); } catch (e) {} }
+  (LINKED_SHEETS_[aff] || []).forEach(function (sid) {
+    try {
+      var ss = SpreadsheetApp.openById(sid), fu = ss.getFormUrl();
+      if (fu) add(FormApp.openByUrl(fu), ss.getName());
+    } catch (e) {}
+  });
+  return {ok: true, forms: out};
+}
+function formOf_(aff, id) {
+  return ((clubCfg_(aff) || {}).forms || []).filter(function (f) { return f && f.id === String(id || '') && f.formId; })[0] || null;
+}
+/* Every response keyed by who sent it ('e:' email, 'n:' flattened name), the
+   latest one per key, kept a few minutes: a member opening the page and an
+   officer checking who answered read the same copy. */
+var FORM_TTL_ = 300;
+function formIndex_(formId, fresh) {
+  var cache = null, key = 'formidx:' + formId;
+  try { cache = CacheService.getScriptCache(); } catch (e) {}
+  if (cache && !fresh) {
+    var c = cache.get(key);
+    if (c) { try { return JSON.parse(c); } catch (e) {} }
+  }
+  var form;
+  try { form = FormApp.openById(formId); } catch (e) { return null; }
+  var collects = false;
+  try { collects = form.collectsEmail(); } catch (e) {}
+  var byKey = {}, list = form.getResponses();
+  list.forEach(function (r) {
+    var keys = formKeys_(r, collects), at = r.getTimestamp().toISOString();
+    if (!keys.length) return;
+    var row = {at: at, edit: '', answers: formAnswers_(r)};
+    try { row.edit = r.getEditResponseUrl() || ''; } catch (e) {}
+    keys.forEach(function (k) { if (!byKey[k] || byKey[k].at < at) byKey[k] = row; });
+  });
+  var out = {byKey: byKey, total: list.length, canEdit: form.canEditResponse()};
+  if (cache) { try { cache.put(key, JSON.stringify(out), FORM_TTL_); } catch (e) {} }   // over 100 KB just is not cached
+  return out;
+}
+/* Who a response is from: the email the form collected, or the email and name questions people fill in. */
+function formKeys_(r, collects) {
+  var keys = [], first = '', last = '';
+  if (collects) { try { var em = String(r.getRespondentEmail() || '').toLowerCase().trim(); if (em) keys.push('e:' + em); } catch (e) {} }
+  r.getItemResponses().forEach(function (ir) {
+    var t = String(ir.getItem().getTitle() || '').toLowerCase(), a = ir.getResponse();
+    if (typeof a !== 'string') return;
+    a = a.trim();
+    if (/e-?mail/.test(t) && a.indexOf('@') > 0) keys.push('e:' + a.toLowerCase());
+    else if (/first\s*name/.test(t)) first = a;
+    else if (/last\s*name|surname/.test(t)) last = a;
+    else if (/\bname\b/.test(t) && !/org|team|club|company|school|preferred|nick|parent|guardian/.test(t)) keys.push('n:' + flatName_(a));
+  });
+  if (first) {
+    keys.push('n:' + flatName_(first + ' ' + last));
+    if (/\s/.test(first)) keys.push('n:' + flatName_(first));   // "Jane Doe" typed into First name
+  }
+  return keys.filter(function (k) { return k.length > 2; });
+}
+function formAnswers_(r) {
+  return r.getItemResponses().map(function (ir) {
+    var it = ir.getItem(), a = ir.getResponse(), txt;
+    if (it.getType() === FormApp.ItemType.FILE_UPLOAD) txt = 'File uploaded';
+    else if (Array.isArray(a)) txt = a.map(function (x) { return Array.isArray(x) ? x.join(', ') : String(x); }).join('; ');
+    else txt = String(a == null ? '' : a);
+    return {q: String(it.getTitle() || '').slice(0, 200), a: txt.slice(0, 2000)};
+  });
 }
