@@ -60,6 +60,15 @@ function navFor() {
   var list = NAV.filter(function (n) { return (!n.officer || M.officer) && (typeof navShown !== 'function' || navShown(n)); });
   /* Out of competition season the phone's second tab is the calendar. */
   if (typeof sfNear === 'function' && !sfNear()) list = list.map(function (n) { return n.id === 'calendar' ? Object.assign({}, n, {tab: 2}) : n.id === 'sfblc' ? Object.assign({}, n, {tab: 0}) : n; });
+  /* The menu order officers dragged into place (arrange.js): sections first, then the pages in each. */
+  var no = (M.cfg && M.cfg.navOrder) || {}, gs = no.groups || [], is = no.items || [];
+  if (gs.length || is.length) {
+    var g0 = [];
+    list.forEach(function (n) { if (g0.indexOf(n.group) < 0) g0.push(n.group); });
+    var gi = function (g) { var i = gs.indexOf(g); return i < 0 ? 100 + g0.indexOf(g) : i; };
+    var ii = function (n, k) { var i = is.indexOf(n.id); return i < 0 ? 1000 + k : i; };
+    list = list.map(function (n, k) { return [n, k]; }).sort(function (a, b) { return gi(a[0].group) - gi(b[0].group) || ii(a[0], a[1]) - ii(b[0], b[1]); }).map(function (x) { return x[0]; });
+  }
   return list;
 }
 

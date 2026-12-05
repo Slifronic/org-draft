@@ -10,7 +10,7 @@
 ICONS.sblc = '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12l-2.5 4 2.5 4h-12"/>';
 NAV.splice(NAV.map(function (n) { return n.id; }).indexOf('sfblc') + 1, 0, {id: 'sblc', label: 'SBLC', short: 'SBLC', group: 'Competitions'});
 /* No carpools or season here: carpools have their own section, the season is on SFBLC. */
-var SB_SECTIONS = [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['teams', 'Teams'], ['rooms', 'Rooms'], ['about', 'About']];
+var SB_SECTIONS = [['schedule', 'Schedule'], ['events', 'Pick events'], ['resources', 'Resources'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['teams', 'Teams'], ['rooms', 'Rooms'], ['about', 'About']];
 SUBNAV.officer.sblc = SB_SECTIONS.slice();
 SUBNAV.member.sblc = SB_SECTIONS.slice();
 
@@ -36,6 +36,8 @@ function renderSblc(sub) {
   else if (sub === 'checklist') h += M.officer ? sfChecklistOfficer() : checklistCard(false);
   else if (sub === 'teams') h += sbTeamsView();
   else if (sub === 'rooms') h += sbRoomsView();
+  else if (sub === 'events') h += sbPickView();
+  else if (sub === 'resources') h += sbResView();
   else h += sfAbout();
   return h;
 }
@@ -46,7 +48,7 @@ function sbHead() {
   var i = cfInfo(), d = daysTo(i.start);
   var edit = M.officer ? '<button class="btn sm' + (i.start ? ' ghost' : '') + '" data-act="sbInfoEdit">' + icon('edit') + (i.start ? 'Edit details' : 'Set dates') + '</button>' : '';
   if (!i.start) return '<section class="card sbhead"><div><p class="eyebrow">' + esc(i.name) + '</p><h3>Dates not announced yet</h3><p class="meta">' +
-    (M.officer ? 'Add the dates, place and registration deadline once CAPBL announces them.' : 'CAPBL has not announced when and where. They show here once EBOD adds them.') + '</p></div>' + edit + '</section>';
+    esc([i.city, i.note].filter(Boolean).join(' · ')) + (i.note ? '' : (M.officer ? 'Add the dates, place and registration deadline once CAPBL announces them.' : 'CAPBL has not announced when and where. They show here once EBOD adds them.')) + '</p></div>' + edit + '</section>';
   var when = fmtDay(i.start, true) + (i.end && i.end !== i.start ? ' – ' + fmtDay(i.end, true) : '');
   var bits = [sfVenueQ(i) || 'Place not announced yet', d > 0 ? plural(d, 'day') + ' to go' : d === 0 ? 'Today' : confOver(CONFS.sblc) ? 'Over' : 'On now'];
   if (i.regDue) bits.push(daysTo(i.regDue) < 0 ? 'Registration closed' : 'Registration closes ' + dayWord(i.regDue));

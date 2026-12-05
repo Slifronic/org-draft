@@ -115,8 +115,9 @@ ACT_EXT.peCard = function (el, d) {
 /* ---------- the bar at the top while editing ---------- */
 function peBar() {
   var v = peView(), tabs = NAVSUB.seen['o:' + v] || [];
-  var h = '<section class="pe-bar card"><header><h3>Editing this page</h3><span class="hint">Click any heading, label or note to change its words; the pencil beside a link changes where it goes. Arrows move cards. Everyone sees the changes.</span>' +
-    '<button class="qbtn" data-act="peReset">' + icon('back') + '<span>Undo all changes on this page</span></button></header>';
+  var h = '<section class="pe-bar card"><header><h3>Editing this page</h3><span class="hint">Click any heading, label or note to change its words; the pencil beside a link changes where it goes. Drag the dotted handles to move menu sections, pages, tabs and cards (or focus one and use the arrow keys). Everyone sees the changes.</span>' +
+    '<button class="qbtn" data-act="peReset">' + icon('back') + '<span>Undo all changes on this page</span></button>' +
+    (M.cfg.navOrder ? '<button class="qbtn" data-act="arrNavReset">' + icon('back') + '<span>Reset the menu order</span></button>' : '') + '</header>';
   if (tabs.length > 1) {
     var names = peMap('pageText', v), base = (NAVSUB.raw || {})[v] || {};
     h += '<p class="fl">Tabs, in order</p><ol class="ordlist">' + tabs.map(function (t, i) {

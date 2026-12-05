@@ -50,7 +50,7 @@ var NEEDS = {
   msgList: 'admin', msgSend: 'admin', msgCancel: 'admin', myInbox: 'member', sfCheck: 'member',
   linkedRead: 'admin', extRequest: 'member', extList: 'admin', extDecide: 'admin',
   syncStatus: 'admin', syncNow: 'admin', ticketList: 'admin', ticketDecide: 'admin', discordList: 'admin', discordLink: 'admin',
-  rideList: 'member', rideSave: 'member', rideAssign: 'admin', rideSheet: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
+  rideList: 'member', rideSave: 'member', sbPicks: 'member', rideAssign: 'admin', rideSheet: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
   formInfo: 'admin', formSuggest: 'admin', formWho: 'admin', myForms: 'member',
   /* EBOD training from a Drive folder, and QR check-in at meetings. */
   trainList: 'admin', trainMark: 'admin',
@@ -3730,6 +3730,24 @@ function dispatch(action, payload, email, role, id) {
       if (rideTrip_(rsP) === 'sfblc') rideSynced_(aff);
       rideSheetSoon_(aff, rideTrip_(rsP));
       return {ok: true, trip: rideTrip_(rsP), rides: ridesFor_(rsL, rsMe, RANK[role] >= RANK.admin)};
+    }
+    case 'sbPicks': {
+      /* SBLC event picks: each member reads and changes only their own; officers get everyone's. */
+      var spP = payload || {}, spMe = flatName_(id.name || email), spKey = 'sbpicks:' + aff, spL = dashRow_(spKey, []), spAdm = RANK[role] >= RANK.admin;
+      if (spP.save) {
+        if (!spMe) return {ok: false, error: 'Your account has no name yet.'};
+        spL = spL.filter(function (x) { return x.who !== spMe; });
+        if (!spP.clear) {
+          var spGo = String(spP.going || '');
+          if (['yes', 'maybe', 'no'].indexOf(spGo) < 0) return {ok: false, error: 'Say whether you are going.'};
+          var spList = function (v, n) { return (Array.isArray(v) ? v : []).map(function (x) { return dashClean_(x, 80); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, n); };
+          var spNo = spGo === 'no';
+          spL.push({who: spMe, name: dashClean_(id.name || email, 80), going: spGo, perf: spNo ? [] : spList(spP.perf, 3), tests: spNo ? [] : spList(spP.tests, 3),
+                    chapter: spNo ? '' : dashClean_(spP.chapter, 80), partners: dashClean_(spP.partners, 200), note: dashClean_(spP.note, 300), at: new Date().toISOString()});
+        }
+        dashWrite_(spKey, spL.slice(-400));
+      }
+      return {ok: true, mine: spL.filter(function (x) { return x.who === spMe; })[0] || null, all: spAdm ? spL : null};
     }
     case 'rideAssign': {
       var raP = payload || {}, raKey = rideKey_(aff, raP), raL = dashRow_(raKey, []), raWho = dashClean_(raP.who, 80);

@@ -217,13 +217,14 @@ function drawNav() {
   navFor().forEach(function (n) { if (groups.indexOf(n.group) < 0) groups.push(n.group); });
   groups.forEach(function (g) {
     /* navsub.js adds each section's sub-sections under it. */
-    side += '<p class="navg">' + esc(g) + '</p>' + navFor().filter(function (n) { return n.group === g; }).map(function (n) {
+    side += '<div class="navgrp" data-g="' + esc(g) + '"><p class="navg">' + esc(g) + '</p>' + navFor().filter(function (n) { return n.group === g; }).map(function (n) {
       return typeof navItemHtml === 'function' ? navItemHtml(n, link(n, false)) : link(n, false);
-    }).join('');
+    }).join('') + '</div>';
   });
   /* Redrawing keeps the sidebar where it was, then brings the current section into view. */
   var sn = $('sidenav'), top = sn.scrollTop;
   sn.innerHTML = side; sn.scrollTop = top;
+  if (typeof arrNav === 'function') arrNav(sn);
   var on = sn.querySelectorAll('a.on'), last = on[on.length - 1];
   if (last && sn.scrollHeight > sn.clientHeight) {
     var r = last.getBoundingClientRect(), b = sn.getBoundingClientRect(), first = on[0].getBoundingClientRect();

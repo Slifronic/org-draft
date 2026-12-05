@@ -174,11 +174,18 @@ function sfLive() { return sfSet() && !sfOver(); }
    not announced its dates or venue, so nothing here is dated: officers set
    the name, dates, venue, city and registration deadline under SBLC. */
 var SBLC_2027 = {
-  info: {name: 'SBLC 2027', full: 'State Business Leadership Conference', site: 'https://capbl.org',
-         note: 'Includes the State Consulting Competition. Top places qualify for NLC.'},
-  /* The one event known for certain; the rest come from the teams officers form. */
-  events: ['State Consulting Competition'],
-  caps: {},
+  /* From capbl.org/conferences/sblc (read 2026-12-05). The page gives two sets of
+     dates (April 2-4 in "The Basics", March 26-28 under "Dates and Locations"),
+     so no dates are set until CAPBL confirms one. */
+  info: {name: 'SBLC 2027', full: 'State Business Leadership Conference', city: 'San Diego, CA', regDue: '2027-02-19',
+         site: 'https://www.capbl.org/conferences/sblc',
+         note: 'CAPBL lists both April 2–4 and March 26–28, 2027, in San Diego. Top places qualify for the National Leadership Conference.'},
+  /* What De Anza entered at SBLC 2026 (the 2026 SBLC Master Sheet), plus the
+     State Consulting Competition; teams officers make in other events add theirs. */
+  events: ['Entrepreneurship Pitch Competition', 'Management Case Competition', 'Finance Case Competition', 'Marketing & Sales Case Competition',
+           'Emerging Business Issues', 'Business Presentation', 'Impromptu Speaking', 'State Consulting Competition'],
+  caps: {'Entrepreneurship Pitch Competition': [1, 4], 'Management Case Competition': [1, 4], 'Finance Case Competition': [1, 4], 'Marketing & Sales Case Competition': [1, 4],
+         'Emerging Business Issues': [1, 3], 'Business Presentation': [1, 3], 'Impromptu Speaking': [1, 1]},
   eventNote: {'State Consulting Competition': 'Consulting case competition'},
   rubrics: {},
   /* A checklist and rules to start from; schedule days only once dates are set. */
@@ -192,7 +199,11 @@ var SBLC_2027 = {
         return {id: 'sb-s' + n, date: day, start: '', end: '', title: t, where: i.venue || '', kind: n && n < days.length - 1 ? 'comp' : 'general', tentative: true, 'for': all};
       }),
       sfChecklist: [
-        {id: 'sb-c-reg', label: 'Registered for SBLC', due: i.regDue || '', detail: 'Register on CAPBL before registration closes.', 'for': all},
+        {id: 'sb-c-pick', label: 'Picked your SBLC events', due: '2027-02-12', detail: 'SBLC → Pick events. EBOD forms teams from these.', 'for': all},
+        {id: 'sb-c-reg', label: 'Registered for SBLC', due: i.regDue || '2027-02-19', detail: 'EBOD registers the chapter on Blue Panda (opens Feb 12). Late registration runs to Feb 25 with a $25 fee.', 'for': all},
+        {id: 'sb-c-roster', label: 'Event and team locked in', due: '2027-02-27', detail: 'After the roster deadline, every change costs $25.', 'for': all},
+        {id: 'sb-c-test', label: 'Online tests taken', due: '2027-03-12', detail: 'Test logins arrive March 7; the online testing window is March 8–12.', 'for': all},
+        {id: 'sb-c-prej', label: 'Pre-judged materials sent', due: '2027-03-12', detail: 'For events judged before the conference.', 'for': all},
         {id: 'sb-c-liab', label: 'Liability form signed', due: '', detail: '', 'for': all},
         {id: 'sb-c-push', label: 'Phone notifications on', due: '', detail: 'Open the Org System from its home-screen icon, then Profile → Phone notifications.', 'for': all},
         {id: 'sb-c-prompt', label: 'Read your case prompt and rubric', due: '', detail: 'Once CAPBL releases them.', 'for': all},
