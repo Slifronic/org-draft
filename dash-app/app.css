@@ -1957,3 +1957,18 @@ html.staging body::before{content:'Staging copy · test data, nothing here reach
 @media (max-width:560px){.rqzq h3{font-size:20px}.bubs{grid-template-columns:1fr}.bubs.n{grid-template-columns:repeat(4,minmax(0,1fr))}.bubs.n3{grid-template-columns:repeat(2,minmax(0,1fr))}.withfield .rqzin{flex-direction:column;align-items:stretch}.withfield .rqzin input{max-width:none}.rqzsum button{grid-template-columns:96px minmax(0,1fr) 16px}}
 @media (prefers-reduced-motion:reduce){.rqzstep.fwd,.rqzstep.back,.bub.pop{animation:none}.rqzbar i{transition:none}}
 :root[data-motion=calm] .rqzstep.fwd,:root[data-motion=calm] .rqzstep.back,:root[data-motion=calm] .bub.pop{animation:none}
+
+/* ---------- level rows ----------
+   Cards side by side share one height: the row's tallest card, which still
+   stops at --h-lg and scrolls. A shorter card fills the room without looking
+   empty: an empty state sits in the middle of it, and actions sit at the foot.
+   In a column of stacked cards the last one grows to meet the row's bottom. */
+.cols,.board,.hwlist,.bento,.daygrid,.t2grid,.t2reqs,.o2orgs,.o2two,.yrgrid,.cigrid{align-items:stretch}
+.cols>.stack>.card:last-child{flex-grow:1}
+:is(.cols,.bento,.hwlist,.daygrid,.t2grid,.t2reqs,.o2orgs,.o2two,.yrgrid,.cigrid)>.card:has(>.empty),
+.cols>.stack>.card:last-child:has(>.empty){display:flex;flex-direction:column}
+:is(.cols,.bento,.hwlist,.daygrid,.t2grid,.t2reqs,.o2orgs,.o2two,.yrgrid,.cigrid)>.card:has(>.empty)>*,
+.cols>.stack>.card:last-child:has(>.empty)>*{flex-shrink:0}
+:is(.cols,.bento,.hwlist,.daygrid,.t2grid,.t2reqs,.o2orgs,.o2two,.yrgrid,.cigrid)>.card>.empty,
+.cols>.stack>.card:last-child>.empty{flex:1 0 auto;justify-content:center}
+.evcol{display:flex;flex-direction:column}
