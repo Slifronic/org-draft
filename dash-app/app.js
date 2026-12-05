@@ -6,18 +6,49 @@ var ROUTE = {view: 'overview', sub: '', q: {}};
 var PREV_STATS = {};
 
 /* ---------- loading ---------- */
-/* Everything the first screen needs, in one request. The officer-only reads
-   answer a member with a refusal, which is simply not used. raw.pre carries
-   what used to be fetched after the first paint (extensions, carpools, sync). */
-var BOOT_CALLS = ['getAll', 'clubRoster', 'listSubmissions', 'msgList', 'myInbox', 'myProfile', 'extList', 'rideList', 'syncStatus', 'ticketList', 'discordList'];
-function loadAll() {
-  return callBatch(BOOT_CALLS.map(function (a) { return {action: a}; })).then(function (r) {
-    if (!r) return loadOneByOne();
-    var all = r[0], officer = all && RANK[all.role] >= RANK.admin, ok = function (x) { return x && x.ok ? x : null; };
-    if (!all || !all.ok || all.needsAff) return {err: all && all.error ? all.error : (creds() || DEMO ? 'The backend did not answer.' : 'signin')};
-    return {all: all, roster: officer ? r[1] : null, subs: officer ? r[2] : null, msgs: officer ? r[3] : null, inbox: r[4], profile: r[5],
-            pre: {ext: officer ? ok(r[6]) : null, rides: r[7], status: officer ? r[8] : null, tickets: officer ? r[9] : null, profiles: officer ? r[10] : null}};
+/* Every request to the backend costs about two seconds before it does any
+   work, and a batch runs its calls one after another: the old single batch
+   of eleven took about 13 s before anything fresh could show. Measured on
+   the live backend (12-05): getAll alone answers in about 2.3 s, so it goes
+   first and on its own, and the page paints from it. The rest goes out as
+   two batches at once, balanced to finish together (about 9 s). The sync
+   status loads after that (loadSync), as only the Sources page needs it.
+   Members send only what a member can read. Whether this account is an
+   officer comes from the copy kept on this device; a first load that turns
+   out to be an officer's asks for the officer reads once getAll says so. */
+var BOOT_CALLS = ['getAll', 'clubRoster', 'listSubmissions', 'msgList', 'myInbox', 'myProfile', 'extList', 'rideList', 'ticketList', 'discordList'];
+var BOOT_GROUPS = {
+  first: ['getAll'],
+  member: [['myInbox', 'myProfile', 'rideList']],
+  officer: [['clubRoster', 'listSubmissions', 'extList', 'ticketList', 'discordList', 'myProfile'], ['msgList', 'myInbox', 'rideList']]
+};
+function bootGroups(list) {
+  return Promise.all(list.map(function (g) { return callBatch(g.map(function (a) { return {action: a}; })); })).then(function (rs) {
+    var o = {};
+    rs.forEach(function (r, i) { list[i].forEach(function (a, j) { o[a] = r ? r[j] : undefined; }); });
+    return o;
   });
+}
+function bootShape(got) {
+  var all = got.getAll, officer = all && RANK[all.role] >= RANK.admin, ok = function (x) { return x && x.ok ? x : null; };
+  if (!all || !all.ok || all.needsAff) return {err: all && all.error ? all.error : (creds() || DEMO ? 'The backend did not answer.' : 'signin')};
+  return {all: all, roster: officer ? got.clubRoster : null, subs: officer ? got.listSubmissions : null, msgs: officer ? got.msgList : null, inbox: got.myInbox, profile: got.myProfile,
+          pre: {ext: officer ? ok(got.extList) : null, rides: got.rideList, status: officer ? got.syncStatus : null, tickets: officer ? got.ticketList : null, profiles: officer ? got.discordList : null}};
+}
+/* onFirst(raw) gets a paintable load as soon as getAll is in, so a device
+   with nothing saved shows the club instead of a skeleton for the whole wait. */
+function loadAll(wasOfficer, onFirst) {
+  var rest = wasOfficer ? BOOT_GROUPS.officer : BOOT_GROUPS.member;
+  var head = bootGroups([BOOT_GROUPS.first]), tail = bootGroups(rest);
+  return head.then(function (got) {
+    if (got.getAll === undefined) return null;
+    var all = got.getAll;
+    if (onFirst && all && all.ok && !all.needsAff) try { onFirst(bootShape(got)); } catch (e) { console.error(e); }
+    var officer = all && RANK[all.role] >= RANK.admin;
+    /* Officer reads this device did not expect: fetch the ones still missing. */
+    var more = officer && !wasOfficer ? bootGroups(BOOT_GROUPS.officer.map(function (g) { return g.filter(function (a) { return rest[0].indexOf(a) < 0; }); }).filter(function (g) { return g.length; })) : Promise.resolve({});
+    return Promise.all([tail, more]).then(function (r) { return bootShape(Object.assign(got, r[0], r[1])); });
+  }).then(function (raw) { return raw || loadOneByOne(); });
 }
 /* The old way, for a backend without batch (or an account still joining a club). */
 function loadOneByOne() {
@@ -50,14 +81,24 @@ function bootSave(raw) {
 }
 function boot() {
   applyTheme();
-  var saved = bootSaved();
+  var saved = bootSaved(), painted = !!saved;
   if (saved) { start(saved.raw, true); document.body.classList.add('stale'); }
   else $('view').innerHTML = skeleton();
-  loadAll().then(function (raw) {
+  var wasOfficer = saved ? RANK[saved.raw.all.role] >= RANK.admin : lsGet(KEYS.wasOfficer) === '1';
+  loadAll(wasOfficer, function (first) {
+    if (first.err) return;
+    /* The club itself is fresh now. With a saved copy, the rest of it (roster,
+       inbox...) stays on screen until the fresh rest lands; with none, the
+       page paints from the club alone and fills in. */
+    if (saved) start(Object.assign({}, saved.raw, {all: first.all}), true, true);
+    else start(first, true);
+    painted = true; document.body.classList.add('stale');
+  }).then(function (raw) {
     document.body.classList.remove('stale');
     if (raw.err) { lsSet(KEYS.boot, null); return signedOut(raw.err); }
+    lsSet(KEYS.wasOfficer, RANK[raw.all.role] >= RANK.admin ? '1' : null);
     bootSave(raw);
-    start(raw, false, !!saved);
+    start(raw, false, painted);
   });
 }
 /* cached: paint only, no requests. swap: the page is already up, so keep the
@@ -195,7 +236,9 @@ function drawNav() {
   $('club').textContent = M.club;
   $('who').innerHTML = avatar(M.me) + '<span><span class="pn">' + esc(M.me.name) + '</span><span class="pe">' + esc(M.officer ? (M.master ? 'Master' : 'Officer') : 'Member') + (M.demo ? ' · demo' : '') + '</span></span>';
   var db = $('demobar');
-  db.hidden = !M.demo;
+  db.hidden = !M.demo && !M.viewAs;
+  if (M.viewAs && !M.demo) db.innerHTML = icon('eye') + '<span>Member view: this is what members see.</span><button class="link" data-act="viewAs">Back to officer view</button>';
+  if (typeof vaButton === 'function') vaButton();
   if (M.demo) db.innerHTML = 'Demo club: nothing is saved or sent. <a href="/?demo&amp;as=officer' + location.hash + '"' + (Demo.as !== 'member' ? ' class="on"' : '') + '>Officer view</a>' +
     '<a href="/?demo&amp;as=member' + location.hash + '"' + (Demo.as === 'member' ? ' class="on"' : '') + '>Member view</a><button class="link" data-act="resetDemo">Reset</button>';
 }

@@ -45,7 +45,7 @@ document.addEventListener('click', function (e) {
    are never held, and a club with no form linked holds nobody. This is a
    page-level gate: the backend still decides what each account may read. */
 function obFormOwed() {
-  if (!M || M.officer) return false;
+  if (!M || M.officer || M.realOfficer) return false;
   if (M.demo) return obDemoNew() && !obDemoState().form;
   if (!M.cfg.formUrl) return false;
   if (lsGet(obFormKey()) === '1') return false;
@@ -54,7 +54,7 @@ function obFormOwed() {
   return true;
 }
 function obHomeOwed() {
-  if (!M || M.officer || obFormOwed()) return false;
+  if (!M || M.officer || M.realOfficer || obFormOwed()) return false;
   if (M.demo) return obDemoNew() && !obDemoState().home;
   if (obLaunchedFromHome()) { lsSet(obHomeKey(), '1'); return false; }
   return lsGet(obHomeKey()) !== '1';

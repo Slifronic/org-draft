@@ -8,7 +8,7 @@
 var WEBAPP_URL = 'https://script.google.com/macros/s/AKfycby1mYJ3PlDt2YlCnGGRLZqQSrW5o1sBvB4xjpjJBgyo4Rhmk7VegwAiSw2WRKBpcDyfXQ/exec';
 var KEYS = {session: 'orgsystem.session', gtok: 'orgsystem.gtok', aff: 'orgsystem.aff', theme: 'orgsystem.theme',
             seen: 'orgsystem.dash.seen', nav: 'orgsystem.dash.nav', dtheme: 'orgsystem.dash.theme', size: 'orgsystem.dash.size', motion: 'orgsystem.dash.motion',
-            boot: 'orgsystem.dash.boot', linked: 'orgsystem.dash.linked'};
+            boot: 'orgsystem.dash.boot', linked: 'orgsystem.dash.linked', wasOfficer: 'orgsystem.dash.officer'};
 var RANK = {none: 0, member: 1, admin: 2, master: 3};
 var DEMO = /(^|[?&])demo(=|&|$)/.test(location.search) || /^\/demo\/?$/.test(location.pathname);
 

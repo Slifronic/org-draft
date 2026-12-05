@@ -1801,3 +1801,49 @@ p,.meta,.empty{text-wrap:pretty}
 .cibig{min-height:52px;padding:12px 22px;font-size:16px}
 @media (max-width:860px){.cibig{width:100%;justify-content:center}.cime{margin:8px auto;padding:24px 18px}}
 @media (prefers-reduced-motion:reduce){.cicount i{transition:none}}
+
+/* ---------- calendar, 2026-12 pass ---------- */
+/* .demobar sets display:flex, which beat the hidden attribute: an empty red bar sat over every page. */
+.demobar[hidden]{display:none!important}
+.card.month{padding:14px 14px 16px}
+.cday{min-height:96px;gap:3px}
+.cday.past .dn{color:var(--mute)}
+.ce{border-radius:4px;background:color-mix(in srgb,var(--c,var(--mute)) 12%,transparent);color:var(--ink);font-size:11.5px;padding:2px 5px;border-left-width:2px}
+.ce b{font-weight:600;color:var(--slate);font-variant-numeric:tabular-nums}
+/* A multi-day event: one bar running across the week, its name on the first day and each Sunday. */
+.ce.span{background:color-mix(in srgb,var(--c,var(--mute)) 26%,transparent);height:19px}
+.ce.span.cont{border-left-color:transparent;border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-7px}
+.ce.span:not(.tail){border-top-right-radius:0;border-bottom-right-radius:0;margin-right:-7px}
+.ce.gap{visibility:hidden;height:19px;padding:0}
+.ce.hid{text-decoration:none;opacity:.5;background:repeating-linear-gradient(-45deg,transparent 0 4px,color-mix(in srgb,var(--c,var(--mute)) 14%,transparent) 4px 8px)}
+.cmore{font-size:11px;color:var(--slate);padding-left:4px}
+.cdots i{width:6px;height:6px;border-radius:50%}
+.legend{gap:14px;font-size:12.5px;color:var(--slate)}
+.legend i,.sw{width:10px;height:10px;border-radius:3px}
+.cols.cal .item .when .d em{display:block;font-style:normal;color:var(--mute);font-size:12px}
+.cols.cal .item .what{min-width:0}
+.cols.cal .item .tt{text-wrap:pretty}
+.calsrc{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.calsrc .sw{margin-right:-6px}
+.calrep,.calwhere{display:inline-flex;align-items:center;gap:4px}
+.calrep .ic,.calwhere .ic{width:13px;height:13px}
+.qbtn.calvis .ic{width:14px;height:14px}
+@media (max-width:640px){.cday{min-height:46px}.ce.gap,.ce.span{display:none}}
+.cols.cal{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+.cols.cal>.card.month{height:auto;padding:0;overflow:hidden}
+.card.month .grid7{border:0}
+.card.month .legend{margin:0;padding:12px 16px 14px}
+.ce.span{overflow:visible}
+.ce.span em{display:block;position:relative;z-index:1;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+/* The show/hide switch is an eye: the word sits under it for screen readers and the tooltip. */
+.cols.cal .qbtn.calvis{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%}
+.cols.cal .qbtn.calvis span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.cols.cal .calacts .ghost.icon{width:34px;height:34px}
+.calsrc .sw{margin-right:0}
+.calsrc>span:first-child{display:inline-flex;align-items:center;gap:6px}
+/* View as member */
+.asbtn[hidden]{display:none!important}
+.asbtn[aria-pressed="true"]{border-color:var(--red);color:var(--red)}
+body.viewas .demobar{background:var(--wash,var(--goldwash));border:1px dashed var(--red)}
+body.viewas .demobar .ic{width:16px;height:16px}
+@media (max-width:860px){.asbtn span{display:none}}

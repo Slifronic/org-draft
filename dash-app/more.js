@@ -169,12 +169,26 @@ document.addEventListener('change', function (e) {
 
 /* ---------------- Calendar ---------------- */
 var CAL = {month: null, sel: null};
+var CAL_SRC = [['gcal', 'Chapter calendar'], ['club', 'Added here'], ['season', 'Season'], ['sfblc', 'SFBLC'], ['sblc', 'SBLC'], ['coaching', 'Coaching'], ['due', 'Homework due']];
+function calSrcName(src) { var f = CAL_SRC.filter(function (l) { return l[0] === src; })[0]; return f ? f[1] : ''; }
+/* "[De Anza] Fall finals week" from the college calendar reads "Fall finals week" here. */
+function calTitle(e) { return String(e.title || '').replace(/^\s*\[[^\]]{1,24}\]\s*/, '') || String(e.title || ''); }
+ICONS.repeat = '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>';
+ICONS.eye = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+ICONS.eyeoff = '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
 VIEWS.calendar = function () {
   var all = calEvents(!M.officer);
   if (!CAL.month) { var t = new Date(); CAL.month = t.getFullYear() + '-' + pad2(t.getMonth() + 1); }
   var p = CAL.month.split('-'), first = new Date(+p[0], +p[1] - 1, 1), startDow = first.getDay();
   var days = new Date(+p[0], +p[1], 0).getDate(), t0 = today();
-  var byDay = {};
+  /* Multi-day events (finals week, breaks) get one lane for the whole month,
+     so they draw as one bar across the days instead of a chip on every day. */
+  var byDay = {}, lanes = [], multi = all.filter(function (e) { return e.end && e.end > e.date; })
+    .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.end > a.end ? 1 : -1); });
+  multi.forEach(function (e) {
+    for (var l = 0; l < lanes.length; l++) if (lanes[l] < e.date) break;
+    lanes[l] = e.end; e.lane = l;
+  });
   all.forEach(function (e) {
     var d = parseDay(e.date), end = parseDay(e.end || e.date);
     for (var x = new Date(d); x <= end; x.setDate(x.getDate() + 1)) (byDay[isoDay(x)] = byDay[isoDay(x)] || []).push(e);
@@ -187,24 +201,43 @@ VIEWS.calendar = function () {
   ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(function (d) { cells += '<span class="dow">' + d + '</span>'; });
   for (var b = 0; b < startDow; b++) cells += '<span class="cd0"></span>';
   for (var n = 1; n <= days; n++) {
-    var iso = p[0] + '-' + p[1] + '-' + pad2(n), ev = byDay[iso] || [];
-    cells += '<button class="cday' + (iso === t0 ? ' today' : '') + (iso === CAL.sel ? ' sel' : '') + (ev.length ? ' has' : '') + '" data-act="calDay" data-d="' + iso + '"><span class="dn">' + n + '</span>' +
-      ev.slice(0, 3).map(function (e) { return '<span class="ce src-' + e.src + (e.hidden || e.ebod ? ' hid' : '') + '">' + esc(e.title) + '</span>'; }).join('') + (ev.length > 3 ? '<span class="cmore">+' + (ev.length - 3) + '</span>' : '') +
+    var iso = p[0] + '-' + p[1] + '-' + pad2(n), ev = byDay[iso] || [], dow = (startDow + n - 1) % 7;
+    var spans = [], singles = ev.filter(function (e) { return e.lane === undefined; }), top = -1;
+    ev.forEach(function (e) { if (e.lane !== undefined) { spans[e.lane] = e; top = Math.max(top, e.lane); } });
+    var chips = '', shown = 0;
+    for (var l = 0; l <= top && l < 2; l++) {
+      var e = spans[l];
+      if (!e) { chips += '<span class="ce gap" aria-hidden="true"></span>'; continue; }
+      var hd = e.date === iso || dow === 0 || n === 1, tl = (e.end || e.date) === iso || dow === 6 || n === days;
+      /* The name runs across every day the bar covers this week, not just the first cell. */
+      var run = Math.max(1, Math.min(Math.round((parseDay(e.end) - parseDay(iso)) / 864e5) + 1, 7 - dow, days - n + 1));
+      chips += '<span class="ce span src-' + e.src + (hd ? ' head' : ' cont') + (tl ? ' tail' : '') + (e.hidden || e.ebod ? ' hid' : '') + '" title="' + esc(calTitle(e)) + '">' + (hd ? '<em style="width:calc(' + run + '00% + ' + (run - 1) * 13 + 'px)">' + esc(calTitle(e)) + '</em>' : '') + '</span>';
+      shown++;
+    }
+    var room = Math.max(0, 3 - Math.min(top + 1, 2));
+    chips += singles.slice(0, room).map(function (e) {
+      return '<span class="ce src-' + e.src + (e.hidden || e.ebod ? ' hid' : '') + '" title="' + esc(calTitle(e)) + '">' + (e.time ? '<b>' + esc(e.time.replace(/:00|\s/g, '')) + '</b> ' : '') + esc(calTitle(e)) + '</span>';
+    }).join('');
+    var left = ev.length - shown - Math.min(singles.length, room);
+    cells += '<button class="cday' + (iso === t0 ? ' today' : '') + (iso === CAL.sel ? ' sel' : '') + (ev.length ? ' has' : '') + (iso < t0 ? ' past' : '') + '" data-act="calDay" data-d="' + iso + '" aria-label="' + esc(fmtDay(iso, true)) + (ev.length ? ', ' + plural(ev.length, 'event') : '') + '"><span class="dn">' + n + '</span>' +
+      chips + (left > 0 ? '<span class="cmore">+' + left + ' more</span>' : '') +
       '<span class="cdots">' + ev.slice(0, 4).map(function (e) { return '<i class="src-' + e.src + '"></i>'; }).join('') + '</span></button>';
   }
+  for (var t = (startDow + days) % 7; t && t < 7; t++) cells += '<span class="cd0"></span>';
   h += '<div class="cols cal"><section class="card month"><div class="grid7">' + cells + '</div><div class="legend">' +
-    [['gcal', 'Chapter calendar'], ['club', 'Added here'], ['season', 'Season'], ['sfblc', 'SFBLC'], ['coaching', 'Coaching'], ['due', 'Homework due']].map(function (l) { return '<span><i class="src-' + l[0] + '"></i>' + l[1] + '</span>'; }).join('') + '</div></section>';
+    CAL_SRC.filter(function (l) { return all.some(function (e) { return e.src === l[0]; }); }).map(function (l) { return '<span><i class="src-' + l[0] + '"></i>' + l[1] + '</span>'; }).join('') + '</div></section>';
   var list = all.filter(function (e) { return CAL.sel ? (e.date <= CAL.sel && (e.end || e.date) >= CAL.sel) : e.date.slice(0, 7) === CAL.month && (e.end || e.date) >= (CAL.month === t0.slice(0, 7) ? t0 : ''); });
   h += '<section class="card"><header><h3>' + (CAL.sel ? esc(fmtDay(CAL.sel, true)) : 'Coming up this month') + '</h3>' + (CAL.sel ? '<button class="link" data-act="calDay" data-d="">Whole month</button>' : '') + '</header>' +
     (list.length ? '<ul class="items">' + list.map(function (e) {
       var off = e.hidden || e.ebod, canHide = M.officer && (e.src === 'gcal' || e.src === 'club' || e.src === 'season');
-      return '<li class="item' + (off ? ' calhid' : '') + '"><div class="when"><span class="d">' + esc(fmtDay(e.date)) + '</span><span class="t">' + esc(e.time || 'All day') + '</span></div><div class="what"><p class="tt">' + esc(e.title) +
-        (off ? ' <span class="badge">Hidden from members</span>' : '') + (e.rec ? ' <span class="badge">Repeats</span>' : '') + '</p><p class="meta"><i class="sw src-' + e.src + '"></i>' +
-        ({gcal: 'Chapter calendar', club: 'Added here', season: 'Season', sfblc: 'SFBLC', coaching: 'Coaching', due: 'Homework'})[e.src] + (e.where ? ' · ' + esc(e.where) : '') + '</p></div>' +
+      var span = e.end && e.end > e.date;
+      return '<li class="item' + (off ? ' calhid' : '') + '"><div class="when"><span class="d">' + esc(fmtDay(e.date)) + (span ? '<em>to ' + esc(fmtDay(e.end)) + '</em>' : '') + '</span><span class="t">' + esc(span ? plural(Math.round((parseDay(e.end) - parseDay(e.date)) / 864e5) + 1, 'day') : e.time || 'All day') + '</span></div>' +
+        '<div class="what"><p class="tt">' + esc(calTitle(e)) + '</p><p class="meta calsrc"><span><i class="sw src-' + e.src + '"></i>' + calSrcName(e.src) + '</span>' +
+        (e.rec ? '<span class="calrep" title="Repeats">' + icon('repeat') + 'Repeats</span>' : '') + (e.where ? '<span class="calwhere">' + icon('pin') + esc(e.where) + '</span>' : '') + '</p></div>' +
         /* One switch per event: what members see. A repeating Google event switches as a whole series. */
         '<div class="calacts">' + (canHide ? '<button class="qbtn calvis' + (off ? ' off' : '') + '" data-act="calVis" data-src="' + e.src + '" data-id="' + esc(e.id) + '" aria-pressed="' + !off + '" title="' +
           esc(off ? 'Members cannot see this' + (e.rec ? ' (every time it repeats)' : '') + '. Tap to show it.' : 'Members see this' + (e.rec ? ' (every time it repeats)' : '') + '. Tap to hide it.') + '">' +
-          icon(off ? 'close' : 'check') + '<span>' + (off ? 'Hidden' : 'Shown') + '</span></button>' : '') +
+          icon(off ? 'eyeoff' : 'eye') + '<span>' + (off ? 'Hidden' : 'Shown') + '</span></button>' : '') +
         '<a class="ghost icon" href="' + esc(gcalLink(e)) + '" target="_blank" rel="noopener" aria-label="Add ' + esc(e.title) + ' to Google Calendar">' + icon('plus') + '</a></div></li>';
     }).join('') + '</ul>' : empty('Nothing on this ' + (CAL.sel ? 'day' : 'month'), '')) +
     '<div class="rowacts">' + (share ? '<a class="btn sm ghost" href="' + esc(share) + '" target="_blank" rel="noopener">' + icon('calendar') + 'Add the org calendar</a>' : '') +
