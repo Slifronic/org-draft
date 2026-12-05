@@ -158,6 +158,20 @@ test('a driver orders their stops, and only their own riders count', () => {
   assert.equal(ride('annlee').addr, '12 Elm St, Cupertino', 'a partial save keeps the address');
 });
 
+test('each trip keeps its own carpool list; SFBLC keeps the original one', () => {
+  const before = JSON.stringify(rides());
+  assert.equal(ann('rideList', {trip: 'org-outing'}).rides.length, 0, 'a new trip starts empty');
+  assert.equal(ann('rideList', {trip: 'org-outing'}).trip, 'org-outing', 'the answer names the trip');
+  assert.ok(dee('rideSave', {trip: 'org-outing', role: 'driver', seats: 3, from: 'deanza', phone: '408 555 0104'}).ok);
+  assert.ok(cy('rideSave', {trip: 'org-outing', role: 'rider', car: 'deevu'}).ok);
+  assert.equal(JSON.stringify(rides()), before, 'SFBLC carpools did not change');
+  assert.equal(off('rideList', {trip: 'org-outing'}).rides.length, 2);
+  assert.ok(off('rideAssign', {trip: 'org-outing', who: 'cypark', car: ''}).ok);
+  assert.equal(g.as(() => g.dashRow_('rides:' + AFF + ':org-outing', [])).find((x) => x.who === 'cypark').car, '');
+  assert.equal(ann('rideList', {trip: 'SFBLC'}).trip, 'sfblc', 'sfblc is the default list, any case');
+  assert.equal(ann('rideList', {trip: '../x y'}).trip, 'xy', 'trip ids are cleaned');
+});
+
 test('nothing syncs until the carpool sheet exists; members cannot make it', () => {
   assert.equal(run().ran.length, 0);
   assert.equal(g.NEEDS.rideFormSetup, 'admin', 'doPost refuses members before dispatch');

@@ -7,15 +7,47 @@
    a Google Form with a QR code; its sheet syncs with these rides both ways. */
 'use strict';
 
-var RIDES = {list: [], ready: null, err: ''};
+var RIDES = {list: [], ready: null, err: '', trip: 'sfblc'};
 var RIDE_FROM = {deanza: 'De Anza College', addr: 'An address', hotel: 'Meet at the hotel'};
 var DEANZA_Q = 'De Anza College, 21250 Stevens Creek Blvd, Cupertino, CA';
 
-function ridesLoad(pre) {
+/* ---------- trips ----------
+   Carpooling has its own page for any trip: SFBLC (its list is the one the
+   carpool Form and sheet sync with), SBLC once its hub has dates, and any
+   trip an officer adds (a social, an Org outing), kept in M.cfg.trips.
+   Each trip's carpools are their own list on the backend (rideKey_ in Code.gs). */
+ICONS.carpool = '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M4 12h16v4.5H4z"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/>';
+function rideTrips() {
+  var out = [], i = sfInfo();
+  if (i.start) out.push({id: 'sfblc', name: i.name || 'SFBLC', start: i.start, end: i.end || i.start, dest: i.venue || '', destQ: i.venue ? i.venue + (i.city ? ', ' + i.city : '') : '',
+    going: function (p) { return !!p.going; }, goingLabel: 'going to ' + (i.name || 'SFBLC'), form: true, built: true});
+  if (typeof sbInfo === 'function') {
+    var b = sbInfo() || {};
+    if (b.start) out.push({id: 'sblc', name: b.name || 'SBLC', start: b.start, end: b.end || b.start, dest: b.venue || '', destQ: b.venue ? b.venue + (b.city ? ', ' + b.city : '') : '', built: true});
+  }
+  (M.cfg.trips || []).forEach(function (t) {
+    if (t && t.id && t.name && t.date) out.push({id: t.id, name: t.name, start: t.date, end: t.end || t.date, dest: t.place || '', destQ: t.addr || t.place || '', note: t.note || ''});
+  });
+  return out.sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); });
+}
+/* The trip on screen: the one named in the address, else the next one coming up. */
+function rideTrip() {
+  var ts = rideTrips(), want = ROUTE.view === 'sfblc' ? 'sfblc' : ROUTE.sub, t0 = today();
+  return ts.filter(function (t) { return t.id === want; })[0] || ts.filter(function (t) { return t.end >= t0; })[0] || ts[ts.length - 1] || null;
+}
+function tripDay(day) { var d = parseDay(day); return d ? d.toLocaleDateString(undefined, {weekday: 'long'}) : ''; }
+function tripShort(day) { var d = parseDay(day); return d ? d.toLocaleDateString(undefined, {weekday: 'short'}) : ''; }
+function tripMulti(t) { return !!(t && t.end && t.end !== t.start); }
+
+function ridesLoad(pre, trip) {
   RIDES.at = Date.now();
-  return (pre ? Promise.resolve(pre) : call('rideList')).then(function (r) {
+  trip = trip || RIDES.trip || 'sfblc';
+  return (pre && trip === 'sfblc' ? Promise.resolve(pre) : call('rideList', {trip: trip})).then(function (r) {
+    if (trip !== RIDES.trip) return;
     var was = JSON.stringify(RIDES.list);
-    if (r && r.ok) { RIDES.list = r.rides || []; RIDES.ready = true; RIDES.err = ''; }
+    /* A backend from before trips answers every trip with SFBLC's list and names no trip, so this page waits for the update. */
+    if (r && r.ok && trip !== 'sfblc' && !r.trip) { RIDES.list = []; RIDES.ready = false; }
+    else if (r && r.ok) { RIDES.list = r.rides || []; RIDES.ready = true; RIDES.err = ''; }
     else if (r && /unknown action/i.test(String(r.error || ''))) RIDES.ready = false;
     else RIDES.err = (r && r.error) || 'Carpools did not load.';
     /* Redraw only when something changed, and never under someone typing on the tab. */
@@ -23,7 +55,14 @@ function ridesLoad(pre) {
     if (ridesOpen() && (!RIDES.shown || was !== JSON.stringify(RIDES.list)) && !typing) { RIDES.shown = true; render(); }
   });
 }
-function ridesOpen() { return ROUTE.view === 'sfblc' && ROUTE.sub === 'rides'; }
+function ridesOpen() { return ROUTE.view === 'carpool' || (ROUTE.view === 'sfblc' && ROUTE.sub === 'rides'); }
+/* Opening another trip starts its list afresh. */
+function rideUse(trip) {
+  var id = trip ? trip.id : 'sfblc';
+  if (RIDES.trip === id) return;
+  RIDES.trip = id; RIDES.list = []; RIDES.ready = null; RIDES.err = ''; RIDES.shown = false;
+  ridesLoad(null, id);
+}
 BOOT_EXT.push(function (raw) { ridesLoad(raw && raw.pre && raw.pre.rides); });
 /* Sign-ups also arrive from the carpool Form and its sheet (Sync.gs, about a
    minute behind), so the tab reads the list again when opened and every 30
@@ -40,15 +79,18 @@ function rideOpen(d) { return Math.max(0, (d.seats || 0) - rideRiders(d.who).len
 function rideWaiting() { return RIDES.list.filter(function (x) { return x.role === 'rider' && !x.car; }); }
 /* Going to SFBLC with no answer yet: the people officers chase. */
 function rideMissing() {
-  var has = {};
+  var has = {}, t = rideTrip();
+  if (!t || !t.going) return [];
   RIDES.list.forEach(function (x) { has[x.who] = 1; });
-  return M.people.filter(function (p) { return p.going && !has[p.key]; });
+  return M.people.filter(function (p) { return t.going(p) && !has[p.key]; });
 }
 
 /* ---------- places and maps ----------
    Plain Google Maps links (no key, nothing sent until someone taps one). */
 function rideFrom(x) { var f = x && x.from === 'other' ? 'addr' : x && x.from; return RIDE_FROM[f] ? f : 'deanza'; }
-function rideHotelQ() { var i = sfInfo(); return i.venue + ', ' + i.city; }
+function rideHotelQ() { var t = rideTrip(); return t ? t.destQ || t.dest : ''; }
+function rideDestName() { var t = rideTrip(); return t && t.id === 'sfblc' ? 'the hotel' : t && t.dest ? t.dest : 'there'; }
+function rideFromLabel(f) { return f === 'hotel' ? 'Meet at ' + rideDestName() : RIDE_FROM[f]; }
 /* What Maps should look for, or '' when the address is not ours to see. */
 function ridePlaceQ(x) {
   var f = rideFrom(x);
@@ -61,7 +103,7 @@ function rideDir(origin, dest, stops) {
 }
 function rideWhere(x) {
   var f = rideFrom(x), q = ridePlaceQ(x);
-  var label = f === 'addr' ? (x.addr ? esc(x.addr) : 'An address' + (x.area ? ' near ' + esc(x.area) : '')) : esc(RIDE_FROM[f]);
+  var label = f === 'addr' ? (x.addr ? esc(x.addr) : 'An address' + (x.area ? ' near ' + esc(x.area) : '')) : esc(rideFromLabel(f));
   return icon('pin') + label + (x.fromNote ? ' (' + esc(x.fromNote) + ')' : '') + (x.area && (f !== 'addr' || x.addr) ? ' · ' + esc(x.area) : '') +
     (q ? ' · <a href="' + esc(rideMap(q)) + '" target="_blank" rel="noopener">Map</a>' : '');
 }
@@ -70,8 +112,9 @@ function ridePhone(x) {
 }
 function rideLine(x, driver) {
   var bits = [rideWhere(x)];
-  if (driver && x.leave) bits.push('leaving Fri ' + esc(fmtTime(x.leave)));
-  if (x.back) bits.push(driver ? 'driving back Sunday' : 'needs a ride back Sunday');
+  var t = rideTrip(), back = t && tripMulti(t) ? ' ' + tripDay(t.end) : '';
+  if (driver && x.leave) bits.push('leaving ' + (t ? tripShort(t.start) + ' ' : '') + esc(fmtTime(x.leave)));
+  if (x.back) bits.push(driver ? 'driving back' + back : 'needs a ride back' + back);
   if (x.phone) bits.push(ridePhone(x));
   return '<p class="meta">' + bits.join(' · ') + '</p>' + (x.note ? '<p class="mb sm">' + esc(x.note) + '</p>' : '');
 }
@@ -84,13 +127,17 @@ function rideStops(d) {
 /* Start, every pickup that is somewhere else, then the hotel. Riders meeting at the hotel are not stops. */
 function rideRoute(d) {
   var start = ridePlaceQ(d), seen = {}, stops = [];
-  if (!start) return '';
+  if (!start || !rideHotelQ()) return '';
   seen[start] = 1;
   rideStops(d).forEach(function (x) { var q = ridePlaceQ(x); if (q && rideFrom(x) !== 'hotel' && !seen[q]) { seen[q] = 1; stops.push(q); } });
   return rideDir(start, rideHotelQ(), stops);
 }
 
 function ridesView() {
+  var trip = rideTrip();
+  if (!trip) return empty('No trips yet', M.officer ? 'Add a trip and members can offer seats or ask for a ride.' : 'Carpools open here when officers add a trip.',
+    M.officer ? '<button class="btn sm" data-act="tripNew">' + icon('plus') + 'Add a trip</button>' : '');
+  rideUse(trip);
   if (RIDES.ready === false) return '<p class="note warn">' + icon('clock') + '<span>Carpools work once the backend update is deployed.</span></p>';
   if (RIDES.ready === null) return RIDES.err ? empty('Carpools did not load', RIDES.err, '<button class="btn sm" data-act="rideReload">Try again</button>')
     : '<div class="loading"><span></span><span></span><span></span></div>';
@@ -98,15 +145,18 @@ function ridesView() {
   if (M.officer) {
     var cars = rideCars(), open = 0, seats = 0, wait = rideWaiting(), miss = rideMissing(), going = M.people.filter(function (p) { return p.going; }).length;
     cars.forEach(function (d) { seats += d.seats || 0; open += rideOpen(d); });
+    var here = '#carpool/' + trip.id;
+    going = trip.going ? M.people.filter(trip.going).length : 0;
     h += '<section class="kpis">' +
-      kpi('Cars', cars.length, plural(seats, 'seat') + ' for riders', '#sfblc/rides') +
-      kpi('Open seats', open, open ? 'Riders can still join' : cars.length ? 'Every car is full' : 'No drivers yet', '#sfblc/rides', open || !wait.length ? '' : 'warn') +
-      kpi('Waiting for a car', wait.length, wait.length ? '<b>Put them in a car</b>' : 'None', '#sfblc/rides', wait.length ? 'warn' : '') +
-      kpi('No answer yet', miss.length, 'of ' + going + ' going to SFBLC', '#sfblc/rides', miss.length ? 'warn' : 'good', going ? (going - miss.length) / going * 100 : 0) + '</section>';
+      kpi('Cars', cars.length, plural(seats, 'seat') + ' for riders', here) +
+      kpi('Open seats', open, open ? 'Riders can still join' : cars.length ? 'Every car is full' : 'No drivers yet', here, open || !wait.length ? '' : 'warn') +
+      kpi('Waiting for a car', wait.length, wait.length ? '<b>Put them in a car</b>' : 'None', here, wait.length ? 'warn' : '') +
+      (trip.going ? kpi('No answer yet', miss.length, 'of ' + going + ' ' + esc(trip.goingLabel), here, miss.length ? 'warn' : 'good', going ? (going - miss.length) / going * 100 : 0)
+        : kpi('Signed up', RIDES.list.length, plural(RIDES.list.filter(function (x) { return x.role === 'rider'; }).length, 'rider'), here)) + '</section>';
   }
   h += rideCarsCard();
   h += '<div class="bento">' + rideMineCard();
-  if (M.officer) h += rideFormCard() + rideWaitingCard() + rideMissingCard() + rideAllCard();
+  if (M.officer) h += (trip.form ? rideFormCard() : '') + rideWaitingCard() + (trip.going ? rideMissingCard() : '') + rideAllCard();
   return h + '</div>';
 }
 
@@ -127,24 +177,25 @@ function rideAnswersCard() {
     return '<div class="rq' + (cls ? ' ' + cls : '') + '"><p class="rqn">' + n + '</p><div class="rqb"><p class="rqt">' + esc(title) + '</p>' + (help ? '<p class="meta">' + esc(help) + '</p>' : '') + field + '</div></div>';
   };
   var seatOpts = [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<option' + (+(x.seats || 3) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('');
-  var h = '<section class="card rideans"><header><h3>Your carpool form</h3>' +
-    (me ? '<span class="badge ok">Answered ' + esc(ago(me.at)) + '</span>' : '<span class="badge gold">Not answered yet</span>') + '</header>' +
-    '<p class="mb sm">The same questions as the carpool Google Form, with what you answered. Change an answer here or on the Form and the other one follows within about a minute.' +
-    (safeUrl(rf.formUrl) ? ' <a href="' + esc(safeUrl(rf.formUrl)) + '" target="_blank" rel="noopener">Open the Form</a>' : '') + '</p>' +
+  var trip = rideTrip(), multi = tripMulti(trip);
+  if (!trip.form) rf = {};
+  var h = '<section class="card rideans"><header><h3>' + icon('carpool') + 'How you’re getting there</h3>' +
+    (me ? '<span class="badge ok">' + icon('check') + 'Answered ' + esc(ago(me.at)) + '</span>' : '<span class="badge gold">Not answered</span>') + '</header>' +
+    (safeUrl(rf.formUrl) ? '<p class="mb sm">Same as the carpool Google Form; either one updates the other. <a href="' + esc(safeUrl(rf.formUrl)) + '" target="_blank" rel="noopener">Open the Form</a></p>' : '') +
     '<form class="form rideform rqs" data-act="rideAnsSave" data-role="' + (role || 'rider') + '" data-from="' + from + '">' +
     q(1, 'Your full name', '', '<p class="rqv">' + esc(M.me.name) + '</p>') +
     q(2, 'How are you getting there?', '', '<fieldset class="tiles"><legend class="sr">How are you getting there?</legend>' +
       tile('role', 'driver', role === 'driver', 'I can drive') + tile('role', 'rider', role === 'rider' || !role, 'I need a ride') + tile('role', 'own', role === 'own', 'I have my own way there') + '</fieldset>') +
     '<div class="rf-ride">' +
     q(3, 'Drivers: seats for riders', 'Not counting yourself.', '<select name="seats" class="mini"' + fk('seats') + '>' + seatOpts + '</select>', 'rf-driver') +
-    q(4, 'Where should the carpool start or pick you up?', 'The hotel is the ' + sfInfo().venue + '. Drivers start from De Anza or an address.',
+    q(4, 'Where should the carpool start or pick you up?', (trip.dest ? 'Going to ' + trip.dest + '. ' : '') + 'Drivers start from De Anza or an address.',
       '<fieldset class="tiles small"><legend class="sr">Where should the carpool start or pick you up?</legend>' + tile('from', 'deanza', from === 'deanza', 'De Anza College') +
-      tile('from', 'addr', from === 'addr', 'At my address') + tile('from', 'hotel', from === 'hotel', 'Meet at the hotel', '', 'rf-rider') + '</fieldset>') +
+      tile('from', 'addr', from === 'addr', 'At my address') + tile('from', 'hotel', from === 'hotel', rideFromLabel('hotel'), '', 'rf-rider') + '</fieldset>') +
     q(5, 'Pickup address or cross streets', 'Only officers and your car see it.', '<input name="addr" maxlength="140" autocomplete="street-address" value="' + esc(x.addr || '') + '"' + fk('addr') + ' placeholder="Stevens Creek Blvd and De Anza Blvd">' +
       ' <a class="rf-map" href="' + esc(x.addr ? rideMap(x.addr) : '#') + '" target="_blank" rel="noopener"' + (x.addr ? '' : ' hidden') + '>Check it on the map</a>', 'rf-addr') +
     q(6, 'City or neighborhood', 'Shown to everyone, so riders can find a car near them.', '<input name="area" maxlength="40" autocomplete="address-level2" value="' + esc(x.area || '') + '"' + fk('area') + ' placeholder="Cupertino">') +
-    q(7, 'Drivers: leaving Friday at', 'Hotel check-in starts at 4 PM.', '<input name="leave" type="time" value="' + esc(x.leave || '') + '"' + fk('leave') + '>', 'rf-driver') +
-    q(8, 'Riding or driving back on Sunday too?', '', '<div class="seg yn"><label><input type="radio" name="back" value="1"' + (x.back || !me ? ' checked' : '') + fk('back', '1') + '><span>Yes</span></label>' +
+    q(7, 'Drivers: leaving ' + tripDay(trip.start) + ' at', trip.id === 'sfblc' ? 'Hotel check-in starts at 4 PM.' : '', '<input name="leave" type="time" value="' + esc(x.leave || '') + '"' + fk('leave') + '>', 'rf-driver') +
+    q(8, multi ? 'Coming back ' + tripDay(trip.end) + ' too?' : 'A ride back too?', '', '<div class="seg yn"><label><input type="radio" name="back" value="1"' + (x.back || !me ? ' checked' : '') + fk('back', '1') + '><span>Yes</span></label>' +
       '<label><input type="radio" name="back" value="0"' + (me && !x.back ? ' checked' : '') + fk('back', '0') + '><span>No</span></label></div>') +
     q(9, 'Phone number', 'So your car can reach you on the day.', '<input name="phone" type="tel" maxlength="30" autocomplete="tel" value="' + esc(x.phone || '') + '"' + fk('phone') + ' placeholder="(408) 555-0123">') +
     '</div>' +
@@ -166,7 +217,8 @@ SUBMIT_EXT.rideAnsSave = function (f) {
 /* ---------- where you stand ---------- */
 function rideMineCard() {
   var me = rideMe(), h = '<section class="card"><header><h3>Your ride</h3></header>';
-  if (!me) return h + '<p class="mb">Answer the form above, or pick a car with an open seat. ' + (sfInfo().start ? 'Carpools leave ' + esc(fmtDay(sfInfo().start)) + '.' : '') + '</p></section>';
+  var trip = rideTrip();
+  if (!me) return h + '<p class="mb">Answer above, or take an open seat. Carpools leave ' + esc(fmtDay(trip.start)) + '.</p></section>';
   if (me.role === 'own') return h + '<p class="mb">You are getting there on your own.</p>' + (me.note ? '<p class="meta">' + esc(me.note) + '</p>' : '') + '</section>';
   if (me.role === 'driver') {
     var rs = rideStops(me), route = rideRoute(me);
@@ -212,7 +264,7 @@ function rideCarCard(d) {
     : left ? '<button class="btn sm" data-act="rideJoin" data-car="' + esc(d.who) + '">' + icon('plus') + 'Take a seat</button>'
     : '<button class="btn sm ghost" disabled>Full</button>';
   return '<li class="car card' + (mineDrive || mineRide ? ' mine' : '') + (left ? '' : ' full') + '"><div class="carhd">' + avatar({name: d.name}) + '<div><p class="tt">' + esc(d.name) + '</p>' +
-      '<p class="meta">' + (d.leave ? 'Leaves Fri ' + esc(fmtTime(d.leave)) : 'Leaving time to be set') + (d.back ? ' · back Sunday' : ' · one way') + '</p></div>' +
+      '<p class="meta">' + (d.leave ? 'Leaves ' + esc(tripShort(rideTrip().start)) + ' ' + esc(fmtTime(d.leave)) : 'Leaving time to be set') + (d.back ? ' · round trip' : ' · one way') + '</p></div>' +
       '<span class="badge ' + (left ? 'ok' : '') + '">' + (left ? plural(left, 'seat') + ' open' : 'Full') + '</span></div>' +
     '<p class="meta">' + rideWhere(d) + '</p>' +
     (d.note ? '<p class="mb sm">' + esc(d.note) + '</p>' : '') +
@@ -230,12 +282,13 @@ function rideAllCard() {
   var h = '<section class="card span3"><header><h3>Everyone’s answers</h3><span class="count">' + list.length + '</span>' +
     (safeUrl(rf.sheetUrl) ? '<a href="' + esc(safeUrl(rf.sheetUrl)) + '" target="_blank" rel="noopener">Open the sheet</a>' : '') + '</header>';
   if (!list.length) return h + empty('No answers yet', '') + '</section>';
-  return h + '<div class="tablewrap"><table class="answers"><thead><tr><th>Name</th><th>Role</th><th>Seats</th><th>Pickup</th><th>Area</th><th>Leaves Fri</th><th>Back Sun</th><th>Phone</th><th>Car</th><th>Note</th></tr></thead><tbody>' +
+  return h + '<div class="tablewrap"><table class="answers"><thead><tr><th>Name</th><th>Role</th><th>Seats</th><th>Pickup</th><th>Area</th><th>Leaves</th><th>Back too</th><th>Phone</th><th>Car</th><th>Note</th></tr></thead><tbody>' +
     list.map(function (x) {
       return '<tr><td><b>' + esc(x.name) + '</b></td><td>' + esc({driver: 'Driving', rider: 'Riding', own: 'Own way'}[x.role] || x.role) + '</td><td>' + esc(x.role === 'driver' ? x.seats || '' : '') + '</td>' +
-        '<td>' + esc(x.role === 'own' ? '' : rideFrom(x) === 'addr' ? x.addr || 'An address' : RIDE_FROM[rideFrom(x)]) + '</td><td>' + esc(x.area || '') + '</td><td>' + esc(x.leave ? fmtTime(x.leave) : '') + '</td>' +
+        '<td>' + esc(x.role === 'own' ? '' : rideFrom(x) === 'addr' ? x.addr || 'An address' : rideFromLabel(rideFrom(x))) + '</td><td>' + esc(x.area || '') + '</td><td>' + esc(x.leave ? fmtTime(x.leave) : '') + '</td>' +
         '<td>' + (x.role === 'own' ? '' : x.back ? 'Yes' : 'No') + '</td><td>' + ridePhone(x) + '</td><td>' + esc(x.role === 'rider' ? carOf(x) || 'Waiting' : '') + '</td><td>' + esc(x.note || '') + '</td></tr>';
-    }).join('') + '</tbody></table></div><p class="meta">Change an answer on the sheet’s Carpools tab and it shows here after the next sync.</p></section>';
+    }).join('') +
+    '</tbody></table></div>' + (rideTrip().form ? '<p class="meta">Edits on the sheet’s Carpools tab show here after the next sync.</p>' : '') + '</section>';
 }
 
 function rideWaitingCard() {
@@ -290,7 +343,7 @@ ACT_EXT.rideCopy = function () {
 ACT_EXT.ridePrint = function () {
   var rf = M.cfg.rideForm || {}, box = $('qrprint');
   if (!box) { box = document.createElement('div'); box.id = 'qrprint'; document.body.appendChild(box); }
-  box.innerHTML = '<h1>' + esc(sfInfo().name) + ' carpools</h1><p>Scan to say whether you are driving, need a ride, or have your own way there.</p>' +
+  box.innerHTML = '<h1>' + esc(rideTrip().name) + ' carpools</h1><p>Scan to say whether you are driving, need a ride, or have your own way there.</p>' +
     QR.svg(rf.formUrl, 420) + '<p class="u">' + esc(rf.formUrl) + '</p>';
   document.body.classList.add('qrprinting');
   window.print();
@@ -327,6 +380,7 @@ document.addEventListener('input', function (e) {
 });
 
 function rideSend(payload, ok) {
+  payload.trip = RIDES.trip;
   return call('rideSave', payload).then(function (r) {
     if (!(r && r.ok)) return toast((r && r.error) || 'Not saved. Try again.', true);
     RIDES.list = r.rides || []; RIDES.ready = true;
@@ -351,7 +405,7 @@ ACT_EXT.rideStop = function (el, d) {
   rideSend({role: 'driver', stops: order}, 'Pickup order saved.');
 };
 function rideAssign(who, car) {
-  return call('rideAssign', {who: who, car: car}).then(function (r) {
+  return call('rideAssign', {who: who, car: car, trip: RIDES.trip}).then(function (r) {
     if (!(r && r.ok)) { toast((r && r.error) || 'Not saved. Try again.', true); return render(); }
     RIDES.list = r.rides || []; render();
     var d = car && rideCars().filter(function (x) { return x.who === car; })[0];
@@ -362,8 +416,9 @@ CHANGE_EXT.rideAssign = function (el, d, v) { if (v) rideAssign(d.who, v); };
 ACT_EXT.rideOut = function (el, d) { rideAssign(d.who, ''); };
 ACT_EXT.rideReload = function () { RIDES.err = ''; render(); ridesLoad(); };
 ACT_EXT.rideNudge = function () {
-  compose({title: 'Carpool to SFBLC', body: 'Tell us how you are getting to SFBLC: driving (and how many seats), needing a ride, or going on your own. It takes a minute on your dashboard.',
-           target: {tags: [], names: rideMissing().map(function (p) { return p.name; })}, url: '/#sfblc/rides'});
+  var t = rideTrip();
+  compose({title: 'Carpool to ' + t.name, body: 'Driving, need a ride, or going on your own? Tell us on the Carpooling page. It takes a minute.',
+           target: {tags: [], names: rideMissing().map(function (p) { return p.name; })}, url: '/#carpool/' + t.id});
 };
 
 /* ---------- demo ----------
@@ -449,3 +504,81 @@ DEMO_EXT.rideFormSetup = function (pl, s, officer, me, store) {
   store();
   return {ok: true, rideForm: JSON.parse(JSON.stringify(s.cfg.rideForm))};
 };
+
+/* The demo keeps each trip's carpools apart, as Code.gs does (rideKey_). */
+['rideList', 'rideSave', 'rideAssign'].forEach(function (a) {
+  var f = DEMO_EXT[a];
+  DEMO_EXT[a] = function (pl, s) {
+    var t = String((pl && pl.trip) || 'sfblc'), r;
+    if (t === 'sfblc') { r = f.apply(this, arguments); if (r) r.trip = 'sfblc'; return r; }
+    s.tripRides = s.tripRides || {};
+    var keep = s.rides; s.rides = s.tripRides[t] || [];
+    try { r = f.apply(this, arguments); } finally { s.tripRides[t] = s.rides; s.rides = keep; }
+    if (r) r.trip = t;
+    return r;
+  };
+});
+
+/* ---------- the Carpooling page ----------
+   One tab per trip, the next one first. Officers add a trip (a social, an
+   Org outing) with where it goes; SFBLC and SBLC come from their hubs. */
+(function () {
+  var at = NAV.map(function (n) { return n.id; }).indexOf('calendar');
+  NAV.splice(at + 1, 0, {id: 'carpool', label: 'Carpooling', short: 'Carpools', group: 'Chapter'});
+})();
+VIEWS.carpool = function (sub) {
+  var ts = rideTrips(), trip = rideTrip(), t0 = today();
+  var h = head('Chapter', 'Carpooling', M.officer ? '<button class="btn sm" data-act="tripNew">' + icon('plus') + 'Trip</button>' : '');
+  if (!trip) return h + ridesView();
+  var shown = ts.filter(function (t) { return t.end >= t0 || t.id === trip.id; });
+  h += '<nav class="subtabs triptabs" aria-label="Trips">' + shown.map(function (t) {
+    return '<a href="#carpool/' + esc(t.id) + '"' + (t.id === trip.id ? ' class="on" aria-current="page"' : '') + '>' + esc(t.name) + '<span class="tripwhen">' + esc(fmtDay(t.start)) + '</span></a>';
+  }).join('') + '</nav>';
+  h += '<p class="tripline">' + icon('calendar') + '<span>' + esc(fmtDay(trip.start)) + (tripMulti(trip) ? ' to ' + esc(fmtDay(trip.end)) : '') + '</span>' +
+    (trip.dest ? icon('pin') + '<span>' + esc(trip.dest) + '</span>' + (trip.destQ ? '<a href="' + esc(rideMap(trip.destQ)) + '" target="_blank" rel="noopener">Map</a>' : '') : '') +
+    (M.officer && !trip.built ? '<button class="link" data-act="tripEdit" data-id="' + esc(trip.id) + '">' + icon('edit') + 'Edit trip</button>' : '') + '</p>' +
+    (trip.note ? '<p class="mb sm">' + esc(trip.note) + '</p>' : '');
+  return h + ridesView();
+};
+function tripForm(t) {
+  t = t || {};
+  return '<form class="form" data-act="tripSave" data-id="' + esc(t.id || '') + '"><header class="sh"><h3>' + (t.id ? 'Edit trip' : 'Add a trip') + '</h3></header>' +
+    '<label class="fld"><span>Name</span><input name="name" maxlength="60" required value="' + esc(t.name || '') + '" placeholder="Org outing: Santa Cruz"></label>' +
+    '<div class="row3"><label class="fld"><span>Leaves</span><input name="date" type="date" required value="' + esc(t.date || today()) + '"></label>' +
+    '<label class="fld"><span>Back (if overnight)</span><input name="end" type="date" value="' + esc(t.end || '') + '"></label></div>' +
+    '<label class="fld"><span>Going to</span><input name="place" maxlength="80" value="' + esc(t.place || '') + '" placeholder="Santa Cruz Beach Boardwalk"></label>' +
+    '<label class="fld"><span>Address for Maps (optional)</span><input name="addr" maxlength="140" value="' + esc(t.addr || '') + '"></label>' +
+    '<label class="fld"><span>Note for everyone (optional)</span><input name="note" maxlength="160" value="' + esc(t.note || '') + '"></label>' +
+    '<div class="sheetacts"><button class="btn">' + (t.id ? 'Save' : 'Add trip') + '</button>' + (t.id ? '<button type="button" class="btn ghost danger" data-act="tripDel" data-id="' + esc(t.id) + '">Delete</button>' : '') + '</div></form>';
+}
+ACT_EXT.tripNew = function () { openSheet(tripForm()); };
+ACT_EXT.tripEdit = function (el, d) { openSheet(tripForm((M.cfg.trips || []).filter(function (t) { return t.id === d.id; })[0])); };
+ACT_EXT.tripDel = function (el, d) {
+  confirmSheet('Delete this trip?', 'Its carpool sign-ups stay saved but no longer show.', 'Delete', function () {
+    saveCfg({trips: (M.cfg.trips || []).filter(function (t) { return t.id !== d.id; })}, 'Trip deleted.');
+    location.hash = '#carpool';
+  });
+};
+SUBMIT_EXT.tripSave = function (f) {
+  var id = f.getAttribute('data-id'), t = {id: id || 't' + Date.now().toString(36), name: clean(f.name.value, 60).trim(), date: f.date.value, end: f.end.value && f.end.value > f.date.value ? f.end.value : '',
+    place: clean(f.place.value, 80).trim(), addr: clean(f.addr.value, 140).trim(), note: clean(f.note.value, 160).trim()};
+  if (!t.name || !t.date) return toast('A trip needs a name and a date.', true);
+  var list = (M.cfg.trips || []).filter(function (x) { return x.id !== t.id; }).concat([t]);
+  closeSheet();
+  saveCfg({trips: list}, id ? 'Saved.' : 'Trip added. Share the Carpooling page so people can sign up.').then(function () { location.hash = '#carpool/' + t.id; });
+};
+/* Members see Carpooling while a trip is coming up (or ended under a week ago); officers always. */
+/* nav.js loads after this file, so its navShown is wrapped once the page starts. */
+BOOT_EXT.push(function () {
+  if (navShown.carpool) return;
+  var prev = navShown;
+  navShown = function (n) {
+    if (n.id === 'carpool') return M.officer || rideTrips().some(function (t) { var d = daysTo(t.end); return d !== null && d >= -7; });
+    return prev(n);
+  };
+  navShown.carpool = true;
+  render();
+});
+/* The SFBLC hub's Carpools tab is now the Carpooling page. */
+window.addEventListener('hashchange', function () { if (/^#sfblc\/rides\b/.test(location.hash)) location.replace('#carpool/sfblc'); });
+if (/^#sfblc\/rides\b/.test(location.hash)) history.replaceState(null, '', '#carpool/sfblc');

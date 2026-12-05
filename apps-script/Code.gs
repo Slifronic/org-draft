@@ -3658,10 +3658,13 @@ function dispatch(action, payload, email, role, id) {
        row (rides:<club>), because a member cannot write the club record. A
        phone number and a pickup address go only to officers and to the people
        in the same car; everyone sees the area (a city or neighborhood). */
+    /* Each trip keeps its own list. SFBLC's is the original rides:<club>; any
+       other trip (SBLC, a social, an Org outing) is rides:<club>:<trip id>.
+       The answer names the trip, so a page can tell this backend knows trips. */
     case 'rideList':
-      return {ok: true, rides: ridesFor_(dashRow_('rides:' + aff, []), flatName_(id.name || email), RANK[role] >= RANK.admin)};
+      return {ok: true, trip: rideTrip_(payload), rides: ridesFor_(dashRow_(rideKey_(aff, payload), []), flatName_(id.name || email), RANK[role] >= RANK.admin)};
     case 'rideSave': {
-      var rsP = payload || {}, rsMe = flatName_(id.name || email), rsL = dashRow_('rides:' + aff, []);
+      var rsP = payload || {}, rsMe = flatName_(id.name || email), rsKey = rideKey_(aff, rsP), rsL = dashRow_(rsKey, []);
       if (!rsMe) return {ok: false, error: 'Your account has no name yet.'};
       var rsRole = String(rsP.role || ''), rsOld = rsL.filter(function (x) { return x.who === rsMe; })[0];
       if (rsRole === 'none') {
@@ -3698,12 +3701,12 @@ function dispatch(action, payload, email, role, id) {
         rsL = rsL.filter(function (x) { return x.who !== rsMe; });
         rsL.push(rsE);
       }
-      dashWrite_('rides:' + aff, rsL.slice(-400));
-      rideSynced_(aff);
-      return {ok: true, rides: ridesFor_(rsL, rsMe, RANK[role] >= RANK.admin)};
+      dashWrite_(rsKey, rsL.slice(-400));
+      if (rideTrip_(rsP) === 'sfblc') rideSynced_(aff);
+      return {ok: true, trip: rideTrip_(rsP), rides: ridesFor_(rsL, rsMe, RANK[role] >= RANK.admin)};
     }
     case 'rideAssign': {
-      var raP = payload || {}, raL = dashRow_('rides:' + aff, []), raWho = dashClean_(raP.who, 80);
+      var raP = payload || {}, raKey = rideKey_(aff, raP), raL = dashRow_(raKey, []), raWho = dashClean_(raP.who, 80);
       var raE = raL.filter(function (x) { return x.who === raWho; })[0];
       if (!raE) return {ok: false, error: 'That person has no carpool entry.'};
       if (raP.remove) {
@@ -3715,9 +3718,9 @@ function dispatch(action, payload, email, role, id) {
         if (raNo) return {ok: false, error: raNo};
         raE.car = raCar; raE.by = id.name || email;
       }
-      dashWrite_('rides:' + aff, raL);
-      rideSynced_(aff);
-      return {ok: true, rides: raL};
+      dashWrite_(raKey, raL);
+      if (rideTrip_(raP) === 'sfblc') rideSynced_(aff);
+      return {ok: true, trip: rideTrip_(raP), rides: raL};
     }
     /* The carpool sign-up for people who would rather scan a QR code: a Google
        Form whose answers land in a spreadsheet with a Carpools tab, which the
@@ -4788,7 +4791,11 @@ function dashWrite_(key, value) {
   var r = cfgRow_(key), j = JSON.stringify(value);
   if (r.row > 0) r.sh.getRange(r.row, 2).setValue(j); else r.sh.appendRow([key, j]);
 }
-/* Carpools (rideList/rideSave/rideAssign). A car is its driver's `who`. */
+/* Carpools (rideList/rideSave/rideAssign). A car is its driver's `who`.
+   A trip id is letters, digits and dashes; none (or "sfblc") is SFBLC's list,
+   the one the carpool Form and sheet sync with. */
+function rideTrip_(p) { var t = String((p || {}).trip || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40); return t || 'sfblc'; }
+function rideKey_(aff, p) { var t = rideTrip_(p); return t === 'sfblc' ? 'rides:' + aff : 'rides:' + aff + ':' + t; }
 function rideRiders_(list, car, except) {
   return list.filter(function (x) { return x.role === 'rider' && x.car === car && x.who !== except; });
 }

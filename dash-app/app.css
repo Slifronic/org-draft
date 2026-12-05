@@ -1847,3 +1847,12 @@ p,.meta,.empty{text-wrap:pretty}
 body.viewas .demobar{background:var(--wash,var(--goldwash));border:1px dashed var(--red)}
 body.viewas .demobar .ic{width:16px;height:16px}
 @media (max-width:860px){.asbtn span{display:none}}
+/* Carpooling */
+.triptabs a{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2}
+.triptabs .tripwhen{font-size:11.5px;color:var(--mute);font-weight:400}
+.tripline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;color:var(--slate);font-size:14px;margin:4px 0 14px}
+.tripline .ic{width:16px;height:16px}
+.tripline span+.ic{margin-left:8px}
+.tripline .link{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.rideans h3 .ic{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+.badge .ic{width:12px;height:12px;vertical-align:-1px;margin-right:3px}
