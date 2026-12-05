@@ -181,7 +181,9 @@ function gisButton(id, text) {
       gisInit();
       /* As wide as the card: Google is how most members sign in. Google draws it at most 400px. */
       var w = Math.max(200, Math.min(400, Math.round(b.clientWidth) || 320));
-      google.accounts.id.renderButton(b, {theme: 'outline', size: 'large', text: text, shape: 'pill', width: w});
+      /* Dark themes get Google's black button, light ones its outlined white one, squared like the fields under it. */
+      var dark = /dark/.test(getComputedStyle(document.documentElement).colorScheme || '');
+      google.accounts.id.renderButton(b, {theme: dark ? 'filled_black' : 'outline', size: 'large', text: text, shape: 'rectangular', logo_alignment: 'left', width: w});
     } catch (e) { no('Google sign-in failed to start: ' + e.message); }
   });
 }

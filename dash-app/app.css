@@ -998,6 +998,10 @@ body.out #view{margin:0 auto;width:100%;max-width:520px}
 .btn.wide{width:100%;justify-content:center}
 .gsi{min-height:44px;display:flex;justify-content:center;align-items:center}
 .gsi>div{max-width:100%}
+/* Google's button sits in an iframe. On a dark page the browser paints a light
+   iframe's backdrop white (the box around the button); giving the frame the
+   light scheme its page uses keeps the backdrop see-through. */
+.gsi iframe{color-scheme:light;border-radius:4px}
 .author{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:12.5px;margin:2px 0}
 .author::before,.author::after{content:'';flex:1;border-top:1px solid var(--rule)}
 .authmsg{min-height:1.4em;font-size:13.5px;color:var(--slate);margin:0}
