@@ -46,7 +46,10 @@ var NEEDS = {
   linkedRead: 'admin', extRequest: 'member', extList: 'admin', extDecide: 'admin',
   syncStatus: 'admin', syncNow: 'admin', ticketList: 'admin', ticketDecide: 'admin', discordList: 'admin', discordLink: 'admin',
   rideList: 'member', rideSave: 'member', rideAssign: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
-  formInfo: 'admin', formSuggest: 'admin', formWho: 'admin', myForms: 'member'
+  formInfo: 'admin', formSuggest: 'admin', formWho: 'admin', myForms: 'member',
+  /* EBOD training from a Drive folder, and QR check-in at meetings. */
+  trainList: 'admin', trainMark: 'admin',
+  ciStart: 'admin', ciTokens: 'admin', ciList: 'admin', ciEnd: 'admin', ciReview: 'admin', ciCheckIn: 'member'
 };
 /* The script runs as its owner, so anything it creates is owned by the master
    account and the officer who asked for it cannot open the form or read a
@@ -1111,6 +1114,7 @@ var READ_ONLY = {getAll: 1, whoami: 1, myProfile: 1, listUsers: 1, listRoles: 1,
                  clubRoster: 1, formSchema: 1, formItems: 1, msgList: 1, myInbox: 1, linkedRead: 1, extList: 1,
                  syncStatus: 1, ticketList: 1, discordList: 1, rideList: 1, batch: 1,
                  formInfo: 1, formSuggest: 1, formWho: 1, myForms: 1,
+                 trainList: 1, ciTokens: 1, ciList: 1,
                  /* Only reads: as a write it took the lock and emptied the club's cache for every member opening Teams. */
                  listTeamRequests: 1};
 
@@ -1278,7 +1282,9 @@ var MEMBER_HIDDEN_CFG_ = ['sheetUrl', 'sheetId', 'formEditUrl', 'formId', 'owner
                           /* Warnings and meetings officers logged under the member contract. */
                           'standingLog',
                           /* Links the Links page keeps for officers only (internal sheets, edit pages). */
-                          'officerLinks'];
+                          'officerLinks',
+                          /* The EBOD training folder and the check-in places. */
+                          'trainFolder', 'ciPlaces'];
 function memberCfg_(cfg, meName) {
   if (!cfg) return cfg;
   var c = {};
@@ -3627,6 +3633,18 @@ function dispatch(action, payload, email, role, id) {
       });
       return {ok: true, forms: mfOut};
     }
+    /* EBOD training (dash-app/training.js): the folder's tree, and this officer's watched marks. */
+    case 'trainList': return trainList_(aff, email, !!(payload || {}).fresh);
+    case 'trainMark': return trainMark_(aff, email, id.name || email, payload || {});
+
+    /* QR check-in at meetings (dash-app/checkin.js). */
+    case 'ciStart': return ciStart_(aff, email, id.name || email, payload || {});
+    case 'ciTokens': return ciTokensFor_(aff, payload || {});
+    case 'ciList': return ciList_(aff, payload || {});
+    case 'ciEnd': return ciEnd_(aff, payload || {});
+    case 'ciReview': return ciReview_(aff, id.name || email, payload || {});
+    case 'ciCheckIn': return ciCheckIn_(aff, email, id, payload || {});
+
     case 'extDecide': {
       var edP = payload || {}, edL = dashRow_('ext:' + aff, []), edHit = null;
       edL.forEach(function (x) { if (x.id === String(edP.id || '')) { x.status = edP.ok ? 'approved' : 'declined'; x.by = id.name || email; x.decidedAt = new Date().toISOString(); x.note = dashClean_(edP.note, 200); edHit = x; } });
@@ -4516,7 +4534,11 @@ function clubWide_(action, payload) {
   if (action === 'ensureMyDrive' || action === 'submitForm' || action === 'myFormAnswers' ||
       action === 'changePassword' || action === 'setMyPassword' || PUSH_ACTIONS_[action] ||
       action === 'msgSend' || action === 'msgCancel' || action === 'sfCheck' ||
-      action === 'extRequest' || action === 'extDecide') return false;
+      action === 'extRequest' || action === 'extDecide' ||
+      /* An officer's own watched marks; a check-in session's tokens. A member's
+         check-in writes attendance, but forty of them at a meeting would empty
+         the cache forty times: ciEnd and ciReview refresh it once instead. */
+      action === 'trainMark' || action === 'ciStart' || action === 'ciCheckIn') return false;
   if (action === 'saveProfile') return !!(payload && (payload.firstName || payload.lastName));
   return true;
 }
@@ -5294,4 +5316,275 @@ function formAnswers_(r) {
     else txt = String(a == null ? '' : a);
     return {q: String(it.getTitle() || '').slice(0, 200), a: txt.slice(0, 2000)};
   });
+}
+
+
+/* ---- EBOD training (dash-app/training.js) ----
+   Officers keep training videos and docs in one Drive folder (cfg.trainFolder,
+   never sent to members). Its subfolders are the modules and its files the
+   lessons, in the order of a number at the front of each name ("01 Welcome").
+   Walking a folder costs a Drive call per folder, so the tree is cached the way
+   linkedRead_ caches a sheet: under the root folder's last-edited time. Drive
+   does not always touch that time when a file deep inside changes, so the copy
+   also expires after TRAIN_TTL_, and Refresh reads the folder again. */
+var TRAIN_TTL_ = 1800, TRAIN_MAX_ = 80;
+function trainFolderId_(v) {
+  var s = String(v || '').trim(), m = s.match(/\/folders\/([A-Za-z0-9_-]{20,80})/) || s.match(/[?&]id=([A-Za-z0-9_-]{20,80})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{20,80}$/.test(s) ? s : '';
+}
+/* "01 Welcome.mp4" -> {n: 1, title: 'Welcome'}; "1.2 - Budgets" -> {n: 1.2, ...}; no number -> n null. */
+function trainName_(name, google) {
+  var raw = String(name || '').trim(), base = google ? raw : raw.replace(/\.(mp4|mov|m4v|webm|avi|mkv|pdf|docx?|pptx?|xlsx?|key|txt|png|jpe?g|gif)$/i, '');
+  var m = base.match(/^(\d{1,3}(?:\.\d{1,3})?)(?:\s*[-–—_.):]\s*|\s+)(\S.*)$/);
+  return m ? {n: parseFloat(m[1]), title: m[2].trim()} : {n: null, title: base};
+}
+function trainSort_(list) {
+  return list.sort(function (a, b) {
+    if (a.n != null && b.n != null && a.n !== b.n) return a.n - b.n;
+    if ((a.n == null) !== (b.n == null)) return a.n == null ? 1 : -1;
+    return String(a.title).toLowerCase() < String(b.title).toLowerCase() ? -1 : String(a.title).toLowerCase() > String(b.title).toLowerCase() ? 1 : 0;
+  });
+}
+var TRAIN_KINDS_ = {'application/vnd.google-apps.document': 'doc', 'application/vnd.google-apps.presentation': 'slides',
+                    'application/vnd.google-apps.spreadsheet': 'sheet', 'application/vnd.google-apps.form': 'form',
+                    'application/pdf': 'pdf'};
+function trainLesson_(f, group) {
+  try { if (f.isTrashed && f.isTrashed()) return null; } catch (e) {}
+  var mime = String(f.getMimeType() || ''), fid = f.getId();
+  /* A shortcut opens what it points at. */
+  if (mime === 'application/vnd.google-apps.shortcut') {
+    try { var tid = f.getTargetId(); var tm = f.getTargetMimeType ? String(f.getTargetMimeType() || '') : ''; if (tid) { fid = tid; mime = tm; } } catch (e) { return null; }
+  }
+  var kind = /^video\//.test(mime) ? 'video' : /^image\//.test(mime) ? 'image' : TRAIN_KINDS_[mime] || 'file';
+  var nm = trainName_(f.getName(), /^application\/vnd\.google-apps\./.test(mime));
+  var url = kind === 'doc' ? 'https://docs.google.com/document/d/' + fid + '/edit'
+    : kind === 'slides' ? 'https://docs.google.com/presentation/d/' + fid + '/edit'
+    : kind === 'sheet' ? 'https://docs.google.com/spreadsheets/d/' + fid + '/edit'
+    : kind === 'form' ? 'https://docs.google.com/forms/d/' + fid + '/viewform'
+    : 'https://drive.google.com/file/d/' + fid + '/view';
+  var upd = '';
+  try { upd = f.getLastUpdated().toISOString(); } catch (e) {}
+  return {id: fid, n: nm.n, title: nm.title.slice(0, 140), group: group || '', kind: kind, url: url,
+          embed: kind === 'video' || kind === 'pdf' || kind === 'image' ? 'https://drive.google.com/file/d/' + fid + '/preview' : '',
+          updated: upd};
+}
+/* Every file in a folder and, one level down, in its subfolders (named as a group). */
+function trainFiles_(folder, group, depth, into) {
+  var files = [], it = folder.getFiles();
+  while (it.hasNext() && into.length + files.length < TRAIN_MAX_) { var l = trainLesson_(it.next(), group); if (l) files.push(l); }
+  trainSort_(files).forEach(function (l) { into.push(l); });
+  if (depth > 0) {
+    var subs = [], fi = folder.getFolders();
+    while (fi.hasNext() && subs.length < 20) { var sf = fi.next(), sn = trainName_(sf.getName(), true); subs.push({f: sf, n: sn.n, title: sn.title}); }
+    trainSort_(subs).forEach(function (s) { if (into.length < TRAIN_MAX_) trainFiles_(s.f, (group ? group + ' · ' : '') + s.title, depth - 1, into); });
+  }
+  return into;
+}
+function trainTree_(root) {
+  var mods = [], fi = root.getFolders();
+  while (fi.hasNext() && mods.length < 30) {
+    var f = fi.next(), nm = trainName_(f.getName(), true);
+    mods.push({id: f.getId(), n: nm.n, title: nm.title.slice(0, 120), lessons: trainFiles_(f, '', 1, [])});
+  }
+  return {title: String(root.getName() || ''), url: root.getUrl ? root.getUrl() : 'https://drive.google.com/drive/folders/' + root.getId(),
+          loose: trainFiles_(root, '', 0, []), modules: trainSort_(mods).filter(function (m) { return m.lessons.length; })};
+}
+function trainList_(aff, email, fresh) {
+  var seen = dashRow_('trainseen:' + aff, {}), fid = trainFolderId_((clubCfg_(aff) || {}).trainFolder);
+  if (!fid) return {ok: true, configured: false, seen: seen};
+  var root;
+  try { root = DriveApp.getFolderById(fid); root.getName(); }
+  catch (e) { return {ok: false, configured: true, seen: seen, error: 'The club account cannot open that folder. Share it with the club account (Viewer is enough), or check the link.'}; }
+  var key = null, cache = null;
+  try {
+    key = 'train:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, fid + '|' + root.getLastUpdated().getTime()));
+    cache = CacheService.getScriptCache();
+    var hit = fresh ? null : cache.get(key);
+    if (hit) { var o = JSON.parse(hit); o.seen = seen; o.cached = true; return o; }
+  } catch (e) { key = null; }
+  var res = trainTree_(root);
+  res.ok = true; res.configured = true; res.folderId = fid; res.readAt = new Date().toISOString();
+  if (key) { var j = JSON.stringify(res); if (j.length < 95000) try { cache.put(key, j, TRAIN_TTL_); } catch (e) {} }
+  res.seen = seen;
+  return res;
+}
+/* payload {id: a lesson's file id, done}. Kept per officer, by email. */
+function trainMark_(aff, email, name, p) {
+  var fid = String(p.id || '');
+  if (!/^[A-Za-z0-9_-]{10,80}$/.test(fid)) return {ok: false, error: 'No lesson was named.'};
+  var who = String(email || '').toLowerCase().trim();
+  if (!who) return {ok: false, error: 'Sign in again.'};
+  var all = dashRow_('trainseen:' + aff, {}), mine = all[who] || {name: '', ids: {}};
+  mine.name = dashClean_(name, 80);
+  if (p.done) mine.ids[fid] = new Date().toISOString(); else delete mine.ids[fid];
+  var ids = Object.keys(mine.ids);
+  if (ids.length > 400) ids.sort(function (a, b) { return mine.ids[a] < mine.ids[b] ? -1 : 1; }).slice(0, ids.length - 400).forEach(function (k) { delete mine.ids[k]; });
+  all[who] = mine;
+  dashWrite_('trainseen:' + aff, all);
+  return {ok: true, id: fid, done: !!p.done, at: mine.ids[fid] || ''};
+}
+
+/* ---- QR check-in (dash-app/checkin.js) ----
+   An officer opens check-in for a meeting; the screen shows a QR code whose
+   token changes every CI_WIN_ ms. A token is the session, its 30-second window
+   and an HMAC of both under the server's secret, so the page can show tokens
+   but never make one, and a screenshot sent to someone at home stops working
+   within CI_GRACE_ windows. The member's browser adds where it is; a check-in
+   from outside the meeting's radius, or with no location, is kept and flagged
+   for an officer rather than refused. */
+var CI_WIN_ = 30000, CI_GRACE_ = 3, CI_AHEAD_ = 20, CI_HOURS_ = 4;
+function ciMac_(aff, sid, win) {
+  return b64url(Utilities.computeHmacSha256Signature('ci|' + aff + '|' + sid + '|' + win, sessionSecret())).slice(0, 16);
+}
+function ciToken_(aff, sid, win) { return sid + '.' + win.toString(36) + '.' + ciMac_(aff, sid, win); }
+function ciTokenList_(aff, sid, now) {
+  var w0 = Math.floor(now / CI_WIN_), out = [];
+  for (var i = 0; i < CI_AHEAD_; i++) out.push({w: w0 + i, t: ciToken_(aff, sid, w0 + i)});
+  return out;
+}
+function ciSessions_(aff) { return dashRow_('ci:' + aff, []); }
+function ciLogKey_(aff, sid) { return 'cilog:' + aff + ':' + sid; }
+function ciOpen_(s, now) { return !!s && !s.endedAt && now < Number(s.until || 0); }
+/* Metres between two points (haversine). */
+function ciDist_(a, b) {
+  var R = 6371000, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function ciPlace_(p) {
+  p = p || {};
+  var lat = Number(p.lat), lng = Number(p.lng), r = Math.round(Number(p.r) || 150);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return {name: dashClean_(p.name, 60).trim() || 'Meeting place', lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6,
+          r: Math.max(25, Math.min(2000, r))};
+}
+function ciPublic_(s, now) {
+  return {id: s.id, event: s.event, start: s.start, late: s.late, place: s.place, by: s.by, at: s.at, until: s.until,
+          endedAt: s.endedAt || '', open: ciOpen_(s, now)};
+}
+/* payload {event, start (ms), late (minutes), place {name, lat, lng, r}} */
+function ciStart_(aff, email, name, p) {
+  var ev = dashClean_(p.event, 80).trim(), now = new Date().getTime(), place = ciPlace_(p.place);
+  if (!ev) return {ok: false, error: 'Name the meeting first.'};
+  if (!place) return {ok: false, error: 'Choose where the meeting is.'};
+  var start = Number(p.start), late = Math.round(Number(p.late));
+  if (!isFinite(start) || Math.abs(start - now) > 24 * 3600000) start = now;
+  if (!isFinite(late) || late < 0) late = 10;
+  late = Math.min(late, 180);
+  var list = ciSessions_(aff);
+  /* One open check-in per meeting: opening it again replaces the old one. */
+  list.forEach(function (s) { if (s.event === ev && ciOpen_(s, now)) s.endedAt = now; });
+  var s = {id: (now.toString(36) + Math.floor(Math.random() * 1296).toString(36)).slice(-9), event: ev, start: start, late: late, place: place,
+           by: dashClean_(name, 80), at: now, until: Math.max(start, now) + CI_HOURS_ * 3600000, endedAt: 0};
+  list.push(s);
+  dashWrite_('ci:' + aff, list.slice(-30));
+  return {ok: true, session: ciPublic_(s, now), tokens: ciTokenList_(aff, s.id, now), now: now, win: CI_WIN_};
+}
+function ciFind_(aff, sid) { return ciSessions_(aff).filter(function (s) { return s.id === String(sid || ''); })[0] || null; }
+function ciTokensFor_(aff, p) {
+  var s = ciFind_(aff, p.id), now = new Date().getTime();
+  if (!s) return {ok: false, error: 'That check-in was not found.'};
+  if (!ciOpen_(s, now)) return {ok: false, error: 'Check-in for ' + s.event + ' has closed.', closed: true};
+  return {ok: true, tokens: ciTokenList_(aff, s.id, now), now: now, win: CI_WIN_};
+}
+/* The recent sessions, and who checked in to one (the open one, or the newest). */
+function ciList_(aff, p) {
+  var now = new Date().getTime(), list = ciSessions_(aff).slice().reverse();
+  var pick = p.id ? list.filter(function (s) { return s.id === String(p.id); })[0] : (list.filter(function (s) { return ciOpen_(s, now); })[0] || list[0]);
+  return {ok: true, now: now, sessions: list.slice(0, 12).map(function (s) { return ciPublic_(s, now); }),
+          id: pick ? pick.id : '', log: pick ? dashRow_(ciLogKey_(aff, pick.id), []) : []};
+}
+function ciEnd_(aff, p) {
+  var list = ciSessions_(aff), now = new Date().getTime(), hit = null;
+  list.forEach(function (s) { if (s.id === String(p.id || '') && !s.endedAt) { s.endedAt = now; hit = s; } });
+  if (!hit) return {ok: false, error: 'That check-in is already closed.'};
+  dashWrite_('ci:' + aff, list);
+  var synced = meetTab_(hit.event) ? !!syncAfterOrg_(aff, ['attendance'], 'QR check-in closed') : false;
+  return {ok: true, session: ciPublic_(hit, now), synced: synced};
+}
+/* The member's row for this meeting on the Attendance tab: added, or a marked
+   absence turned into this check-in. A row that already says they came stays
+   as it is (an officer may have marked them, or excused them being late). */
+function ciAttend_(aff, ev, name, code) {
+  var sh = tab('attendance'), v = sh.getDataRange().getValues(), h = v[0], c = {};
+  h.forEach(function (x, i) { c[x] = i; });
+  var k = flatName_(name), text = ATT_TEXT_[code];
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][c.Affiliation] || DEFAULT_AFF).toLowerCase() !== aff || String(v[i][c.EventLabel]) !== ev || flatName_(v[i][c.MemberName]) !== k) continue;
+    var was = String(v[i][c.Status] || '');
+    if (!attAbsent_(was)) return {kept: true, status: was || 'Present'};
+    sh.getRange(i + 1, c.Status + 1).setValue(text);
+    return {kept: false, status: text};
+  }
+  var p = readScoped('teams', aff).filter(function (r) { return flatName_(r.MemberName) === k; })[0] || {};
+  var row = h.map(function () { return ''; });
+  row[c.Timestamp] = new Date(); row[c.MemberName] = p.MemberName || name; row[c.EventLabel] = ev; row[c.Track] = p.Track || '';
+  row[c.Org] = p.Org || ''; row[c.Affiliation] = aff; if (c.Status != null) row[c.Status] = text;
+  sh.getRange(sh.getLastRow() + 1, 1, 1, h.length).setValues([row]);
+  return {kept: false, status: text};
+}
+/* A meeting's sheet tab hears about check-ins within a minute, in one sync run
+   for the lot, the way an edit on the sheet books one (Sync.gs syncOnChange). */
+function ciSyncSoon_(aff) {
+  try {
+    if (!syncIds_(aff)) return;
+    syncStampOrg_(aff, 'attendance');
+    var p = syncProps_();
+    if (Number(p.getProperty('syncDueAt') || 0) > Date.now()) return;
+    p.setProperty('syncDueAt', String(Date.now() + 30000));
+    ScriptApp.newTrigger('syncDue').timeBased().after(30000).create();
+  } catch (e) { Logger.log('ciSyncSoon_: ' + (e && e.message || e)); }
+}
+var CI_GEO_ = {ok: 1, denied: 1, unavailable: 1, timeout: 1, insecure: 1};
+/* payload {t: token from the QR, geo: 'ok'|'denied'|..., lat, lng, acc (metres)} */
+function ciCheckIn_(aff, email, id, p) {
+  var m = String(p.t || '').match(/^([a-z0-9]{4,12})\.([a-z0-9]{1,10})\.([A-Za-z0-9_-]{16})$/);
+  if (!m) return {ok: false, error: 'That is not a check-in code. Scan the code on the screen.'};
+  var s = ciFind_(aff, m[1]), w = parseInt(m[2], 36), now = new Date().getTime(), nowW = Math.floor(now / CI_WIN_);
+  if (!s || ciMac_(aff, s.id, w) !== m[3]) return {ok: false, error: 'That code is not from this club’s check-in. Scan the code on the screen again.'};
+  if (w > nowW + 1 || w < nowW - CI_GRACE_) return {ok: false, expired: true, error: 'That code has expired. Scan the code on the screen again.'};
+  if (!ciOpen_(s, now)) return {ok: false, closed: true, error: 'Check-in for ' + s.event + ' has closed. Ask an officer to mark you.'};
+  var me = String(id.name || email || '').trim(), k = flatName_(me);
+  if (!k) return {ok: false, error: 'Your account has no name yet. Add it on your Profile, then scan again.'};
+  var key = ciLogKey_(aff, s.id), log = dashRow_(key, []);
+  var had = log.filter(function (x) { return x.who === k; })[0];
+  if (had) return {ok: true, already: true, event: s.event, place: s.place.name, entry: had};
+  var geo = CI_GEO_[p.geo] ? String(p.geo) : 'unavailable', lat = Number(p.lat), lng = Number(p.lng), acc = Math.round(Number(p.acc) || 0);
+  if (geo === 'ok' && (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) geo = 'unavailable';
+  var flags = [], dist = null;
+  if (geo !== 'ok') flags.push('noloc');
+  else {
+    dist = Math.round(ciDist_({lat: lat, lng: lng}, s.place));
+    /* A phone indoors is often 20-50 m off, so some of its own error is forgiven, not all of it. */
+    if (dist > s.place.r + Math.min(Math.max(acc, 0), 50)) flags.push('outside');
+    if (acc > 250) flags.push('imprecise');
+  }
+  var code = now <= Number(s.start) + Number(s.late) * 60000 ? 'P' : 'UL';
+  var att = ciAttend_(aff, s.event, me, code);
+  var entry = {who: k, name: dashClean_(me, 80), at: new Date(now).toISOString(), s: code, status: att.status, kept: att.kept,
+               geo: geo, dist: dist, acc: geo === 'ok' ? acc : null, flags: flags, review: ''};
+  log.push(entry);
+  dashWrite_(key, log.slice(-400));
+  if (meetTab_(s.event)) ciSyncSoon_(aff);
+  return {ok: true, event: s.event, place: s.place.name, entry: entry};
+}
+/* payload {id: session, who: flattened name, keep}. Keep clears the flag;
+   otherwise the check-in is taken off the meeting's attendance. */
+function ciReview_(aff, by, p) {
+  var s = ciFind_(aff, p.id);
+  if (!s) return {ok: false, error: 'That check-in was not found.'};
+  var key = ciLogKey_(aff, s.id), log = dashRow_(key, []), e = log.filter(function (x) { return x.who === String(p.who || ''); })[0];
+  if (!e) return {ok: false, error: 'That check-in was not found.'};
+  e.review = p.keep ? 'kept' : 'removed'; e.by = dashClean_(by, 80); e.reviewedAt = new Date().toISOString();
+  if (!p.keep && !e.kept) {
+    var sh = tab('attendance'), v = sh.getDataRange().getValues(), c = {};
+    v[0].forEach(function (x, i) { c[x] = i; });
+    for (var i = v.length - 1; i >= 1; i--) {
+      if (String(v[i][c.Affiliation] || DEFAULT_AFF).toLowerCase() === aff && String(v[i][c.EventLabel]) === s.event && flatName_(v[i][c.MemberName]) === e.who) sh.deleteRow(i + 1);
+    }
+  }
+  dashWrite_(key, log);
+  var synced = !p.keep && meetTab_(s.event) ? !!syncAfterOrg_(aff, ['attendance'], 'QR check-in removed') : false;
+  return {ok: true, entry: e, synced: synced};
 }
