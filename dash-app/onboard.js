@@ -16,8 +16,13 @@ var OB_NAV = {id: 'welcome', label: 'Sign-up form', short: 'Start', group: 'Star
 
 /* ---------- keys, the same ones the classic page keeps ---------- */
 function obWho() { return String(M.email || M.me.name || '').toLowerCase(); }
-function obFormKey() { return 'orgsys-formdone:' + (M.aff || '') + ':' + obWho(); }
-function obHomeKey() { return 'orgsys-homedone:' + (M.aff || '') + ':' + obWho(); }
+/* obRound: when officers last asked everyone to redo onboarding (Club
+   settings → Sign-up form). Each round has its own "done" keys, so a member
+   who finished before it is asked again; nothing they sent is deleted. */
+function obRound() { return +(M && M.cfg && M.cfg.obRound) || 0; }
+function obRoundSuffix() { return obRound() ? ':r' + obRound() : ''; }
+function obFormKey() { return 'orgsys-formdone:' + (M.aff || '') + ':' + obWho() + obRoundSuffix(); }
+function obHomeKey() { return 'orgsys-homedone:' + (M.aff || '') + ':' + obWho() + obRoundSuffix(); }
 function obClassicHw(id) { return 'orgsys-hw:' + (M.aff || '') + ':' + obWho() + ':' + id; }
 /* Hand-ins sent from the classic page were remembered under its own key, so they still show as in. */
 var obDashHandIn = myHandIn;
@@ -49,7 +54,14 @@ function obFormOwed() {
   if (M.demo) return obDemoNew() && !obDemoState().form;
   if (!M.cfg.formUrl) return false;
   if (lsGet(obFormKey()) === '1') return false;
-  var me = (RAW.all && RAW.all.me) || {}, a = RAW.profile && RAW.profile.answers;
+  var me = (RAW.all && RAW.all.me) || {}, a = RAW.profile && RAW.profile.answers, round = obRound();
+  if (round) {
+    /* Their profile did not load: do not lock them out over a failed read. */
+    if (!RAW.profile || !RAW.profile.ok) return false;
+    var at = a && a.at ? new Date(a.at).getTime() : 0;
+    if (at && at >= round) { lsSet(obFormKey(), '1'); return false; }
+    return true;
+  }
   if (me.formSent || (a && (a.at || a.year || a.track || a.mbti))) { lsSet(obFormKey(), '1'); return false; }
   return true;
 }
@@ -273,7 +285,7 @@ var OB_TOUR = [
 ];
 function obTourSeen() {
   if (M.demo) return !!obDemoState().tour;
-  try { return localStorage.getItem(OB_TOUR_KEY) === '1'; } catch (e) { return true; }
+  try { return localStorage.getItem(OB_TOUR_KEY + obRoundSuffix()) === '1'; } catch (e) { return true; }
 }
 function obMaybeTour(justIn) {
   if (!M || M.officer || OB.step || obTourSeen() || !M.orgs.length) return;
@@ -313,7 +325,7 @@ function obTour(i) {
   box.hidden = false;
 }
 function obTourDone() {
-  if (M.demo) obDemoSet('tour'); else lsSet(OB_TOUR_KEY, '1');
+  if (M.demo) obDemoSet('tour'); else lsSet(OB_TOUR_KEY + obRoundSuffix(), '1');
   OB.tourAt = -1;
   var b = $('obtour'); if (b) b.hidden = true;
 }
