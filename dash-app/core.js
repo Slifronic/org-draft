@@ -6,6 +6,16 @@
 'use strict';
 
 var WEBAPP_URL = 'https://script.google.com/macros/s/AKfycby1mYJ3PlDt2YlCnGGRLZqQSrW5o1sBvB4xjpjJBgyo4Rhmk7VegwAiSw2WRKBpcDyfXQ/exec';
+/* The staging copy: once its backend is deployed, paste its /exec link here.
+   Only branch previews (a Vercel "-git-" address) or a host with "staging" in
+   it use it, so org.deanzapbl.com always talks to the live backend. */
+var STAGING_URL = '';
+var STAGING_HOST = /-git-|staging/i.test(location.hostname);
+if (STAGING_URL && STAGING_HOST) {
+  WEBAPP_URL = STAGING_URL;
+  document.title = 'STAGING · ' + document.title;
+  document.documentElement.classList.add('staging');
+}
 var KEYS = {session: 'orgsystem.session', gtok: 'orgsystem.gtok', aff: 'orgsystem.aff', theme: 'orgsystem.theme',
             seen: 'orgsystem.dash.seen', nav: 'orgsystem.dash.nav', dtheme: 'orgsystem.dash.theme', size: 'orgsystem.dash.size', motion: 'orgsystem.dash.motion',
             boot: 'orgsystem.dash.boot', linked: 'orgsystem.dash.linked', wasOfficer: 'orgsystem.dash.officer'};

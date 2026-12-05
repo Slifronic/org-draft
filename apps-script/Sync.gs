@@ -251,6 +251,7 @@ function syncDomain_(aff, domain, why) {
 
 /* Runs domains under the script lock (held already inside a write request). */
 function syncRun_(aff, domains, why) {
+  if (typeof STAGING !== 'undefined' && STAGING) return {ok: false, off: true, error: 'Staging copy: syncing with the chapter sheets is off.'};
   var l = LockService.getScriptLock(), mine = false;
   if (!l.hasLock()) { if (!l.tryLock(25000)) return {ok: false, error: 'Busy, the sync will run on its next turn.'}; mine = true; }
   var out = [], errs = [], moved = false;

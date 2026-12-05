@@ -1865,3 +1865,6 @@ body.viewas .demobar .ic{width:16px;height:16px}
 .card>header>h3 .ic.aic{width:17px;height:17px;vertical-align:-3px;margin-right:8px;color:var(--mute)}
 .kpi .kl .ic.aic{width:14px;height:14px;vertical-align:-2px;margin-right:6px;color:var(--mute)}
 .kpi.warn .kl .ic.aic,.kpi.bad .kl .ic.aic{color:currentColor}
+
+/* Staging copy marker, so nobody mistakes it for the live Org System */
+html.staging body::before{content:'Staging copy · test data, nothing here reaches members';position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9999;padding:4px 12px;border-radius:999px;background:#b45309;color:#fff;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}

@@ -16,6 +16,11 @@
 var CLIENT_ID    = '60468094639-p10c21qva7269q2p6lqhucg488g98caa.apps.googleusercontent.com';                        // <-- same OAuth Web client ID as index.html
 var MASTER_EMAIL = 'bryguy.vo@gmail.com';     // <-- cannot be demoted or removed
 var SHEET_ID     = '1FSS82LmwaoltYAZzEHLAvWsm9aWtlLDWWXf6cR_Xv30';                        // leave '' if this script is bound to the Sheet
+/* A staging copy (its own project, pointed at a copy of the data sheet) sets
+   this to true: it then sends no email, no phone notification, and never
+   syncs with the chapter's real sheets, since the copied data holds real
+   members' addresses and the real sheets' ids. The live backend keeps false. */
+var STAGING      = false;
 
 var RANK  = {none: 0, member: 1, admin: 2, master: 3};
 var NEEDS = {
@@ -1546,6 +1551,7 @@ function handinAlerts_(test) {
     var fresh = test ? mine.slice(-3) : mine.filter(function (r) { return time(r) > since; });
     if (!fresh.length) return;
     var to = handinRecipients_(cfg);
+    if (STAGING) { report.push(a.name + ': staging copy, no email sent'); return; }
     if (!to.length) { report.push(a.name + ': no address to send to'); return; }
     if (MailApp.getRemainingDailyQuota() < to.length) {
       report.push(a.name + ': daily mail limit reached, will retry');
@@ -1689,6 +1695,7 @@ function dropPushRows_(match) {
 /* Hands messages to api/push and forgets devices the push service says are
    gone for good (the app was deleted, or notifications were turned off). */
 function pushSend_(msgs) {
+  if (STAGING) return {ok: false, off: true, error: 'Staging copy: phone notifications are off.'};
   var conf = pushConfig_();
   if (!conf.secret) return {ok: false, off: true, error: 'Phone notifications are not set up on the backend yet.'};
   if (!msgs.length) return {ok: true, sent: 0, gone: 0};
@@ -2226,6 +2233,7 @@ function dispatch(action, payload, email, role, id) {
 
       var incoming = (payload || {}).events || [];
       var cal = null;
+      if (STAGING) return {ok: false, error: 'Staging copy: the chapter Google Calendar is not touched.'};
 
       /* Linking the chapter's existing calendar instead of one this script
          makes. Checked before anything is saved: an id this account cannot
@@ -2943,6 +2951,7 @@ function dispatch(action, payload, email, role, id) {
          club's script post answers into any Google Form at all. */
       var act = formAction_(clubCfg_(aff).formUrl);
       if (!act) return {ok: false, error: 'This club has no sign-up form linked.'};
+      if (STAGING) return {ok: false, error: 'Staging copy: answers are not sent to the real sign-up form.'};
       if (!/^https:\/\/docs\.google\.com\/forms\/.*formResponse$/.test(act))
         return {ok: false, error: 'Bad form target.'};
       /* Only question fields, as bounded text, go through to Google. */
@@ -4271,6 +4280,7 @@ function folderUnder(parent, name) {
    even to someone who already has access, so a folder touched on every hand-in
    flooded the owner's inbox. Share only when they cannot already edit it. */
 function shareOnce_(item, email) {
+  if (STAGING) return;
   var who = String(email).toLowerCase();
   try { if (item.getOwner().getEmail().toLowerCase() === who) return; } catch (e) {}
   var eds = item.getEditors();
@@ -4962,7 +4972,7 @@ function dashDeliver_(aff, msg, people) {
   } else res.notes.push('Phone notifications are not set up on the backend.');
   if (msg.email) {
     var list = Object.keys(wantMail).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); });
-    if (list.length && MailApp.getRemainingDailyQuota() >= list.length) {
+    if (list.length && !STAGING && MailApp.getRemainingDailyQuota() >= list.length) {
       var me = '';
       try { me = Session.getEffectiveUser().getEmail(); } catch (e) {}
       for (var i = 0; i < list.length; i += 45) {
