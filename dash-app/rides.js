@@ -21,9 +21,10 @@ function rideTrips() {
   var out = [], i = sfInfo();
   if (i.start) out.push({id: 'sfblc', name: i.name || 'SFBLC', start: i.start, end: i.end || i.start, dest: i.venue || '', destQ: i.venue ? i.venue + (i.city ? ', ' + i.city : '') : '',
     going: function (p) { return !!p.going; }, goingLabel: 'going to ' + (i.name || 'SFBLC'), form: true, built: true});
-  if (typeof sbInfo === 'function') {
-    var b = sbInfo() || {};
-    if (b.start) out.push({id: 'sblc', name: b.name || 'SBLC', start: b.start, end: b.end || b.start, dest: b.venue || '', destQ: b.venue ? b.venue + (b.city ? ', ' + b.city : '') : '', built: true});
+  if (typeof CONFS !== 'undefined' && CONFS.sblc) {
+    var b = confInfo(CONFS.sblc);
+    if (b.start) out.push({id: 'sblc', name: b.name || 'SBLC', start: b.start, end: b.end || b.start, dest: b.venue || '', destQ: b.venue ? b.venue + (b.city ? ', ' + b.city : '') : '',
+      going: function (p) { return !!p.sbGoing; }, goingLabel: 'going to ' + (b.name || 'SBLC'), built: true});
   }
   (M.cfg.trips || []).forEach(function (t) {
     if (t && t.id && t.name && t.date) out.push({id: t.id, name: t.name, start: t.date, end: t.end || t.date, dest: t.place || '', destQ: t.addr || t.place || '', note: t.note || ''});
