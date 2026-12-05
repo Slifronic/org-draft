@@ -158,6 +158,109 @@ function applyYear(cfg) {
 function sfSet() { return !!sfInfo().start; }
 function sfLive() { return sfSet() && !sfOver(); }
 
+/* ---------- SBLC 2027 ----------
+   The State Business Leadership Conference, spring 2027. It includes the
+   State Consulting Competition, and top places qualify for NLC. CAPBL has
+   not announced its dates or venue, so nothing here is dated: officers set
+   the name, dates, venue, city and registration deadline under SBLC. */
+var SBLC_2027 = {
+  info: {name: 'SBLC 2027', full: 'State Business Leadership Conference', site: 'https://capbl.org',
+         note: 'Includes the State Consulting Competition. Top places qualify for NLC.'},
+  /* The one event known for certain; the rest come from the teams officers form. */
+  events: ['State Consulting Competition'],
+  caps: {},
+  eventNote: {'State Consulting Competition': 'Consulting case competition'},
+  rubrics: {},
+  /* A checklist and rules to start from; schedule days only once dates are set. */
+  starter: function () {
+    var all = {tags: ['sblc']}, i = confInfo(CONFS.sblc), days = [];
+    for (var d = parseDay(i.start), e = parseDay(i.end || i.start); d && e && d <= e && days.length < 5; d.setDate(d.getDate() + 1)) days.push(isoDay(d));
+    var before = days.length ? isoDay(new Date(parseDay(days[0]).getTime() - 864e5)) : '';
+    return {
+      sfSchedule: days.map(function (day, n) {
+        var t = n === 0 ? 'Arrive, check in and opening session' : n === days.length - 1 ? 'Awards and closing, then home' : 'Competition day';
+        return {id: 'sb-s' + n, date: day, start: '', end: '', title: t, where: i.venue || '', kind: n && n < days.length - 1 ? 'comp' : 'general', tentative: true, 'for': all};
+      }),
+      sfChecklist: [
+        {id: 'sb-c-reg', label: 'Registered for SBLC', due: i.regDue || '', detail: 'Register on CAPBL before registration closes.', 'for': all},
+        {id: 'sb-c-liab', label: 'Liability form signed', due: '', detail: '', 'for': all},
+        {id: 'sb-c-push', label: 'Phone notifications on', due: '', detail: 'Open the Org System from its home-screen icon, then Profile → Phone notifications.', 'for': all},
+        {id: 'sb-c-prompt', label: 'Read your case prompt and rubric', due: '', detail: 'Once CAPBL releases them.', 'for': all},
+        {id: 'sb-c-attire', label: 'Business formal outfit packed', due: before, detail: '', 'for': all},
+        {id: 'sb-c-laptop', label: 'Laptop + chargers packed', due: before, detail: '', 'for': all},
+        {id: 'sb-c-id', label: 'ID for hotel check-in', due: before, detail: 'Bring your Real ID or another valid ID.', 'for': all}
+      ],
+      sfRules: [
+        {id: 'sb-r1', title: 'Dress code', text: 'Business formal.'},
+        {id: 'sb-r2', title: 'Buddy system', text: 'Leaving the hotel? Go with at least 3 other members.'},
+        {id: 'sb-r3', title: 'Be prepared', text: 'Get to the check-in table 15 minutes early.'}
+      ]
+    };
+  }
+};
+
+/* ---------- the conference hub: SFBLC and SBLC ----------
+   One set of screens (views.js) serves both conferences. CONF() is the one
+   on screen (#sblc is SBLC, anything else SFBLC), and the hub reads and
+   writes through cf(), cfInfo() and cfSave() with the SFBLC key names.
+
+   SBLC is stored in its own top-level keys, the SFBLC names with "sb" for
+   "sf" (sbSchedule, sbCoaching, sbChecklist, sbRules, sbLinks, sbInfo,
+   sbCoachOff), plus sbTeams, sbRooms and sbGoing. Why not one nested
+   cfg.sblc object: setConfig merges lists of things with ids item by item
+   (applyCfgPatch_ in Code.gs), so two officers adding rows at once both keep
+   theirs, as with SFBLC, while a nested object is merged as one value and
+   the later save would win a whole list. And none of these keys is teams,
+   rooms or sfSchedule, the ones the backend copies to the SFBLC master
+   sheet, so nothing SBLC saves can reach SFBLC's data or that sheet. */
+var SB_KEYS = ['sfSchedule', 'sfCoaching', 'sfChecklist', 'sfRules', 'sfLinks', 'sfInfo', 'sfCoachOff'];
+var CONFS = {
+  sfblc: {id: 'sfblc', label: 'SFBLC', tag: 'sfblc', teamTag: 'team:', evTag: 'ev:', key: function (k) { return k; }, base: function () { return SFBLC; }},
+  sblc: {id: 'sblc', label: 'SBLC', tag: 'sblc', teamTag: 'sbteam:', evTag: 'sbev:', base: function () { return SBLC_2027; },
+         key: function (k) {
+           if (SB_KEYS.indexOf(k) < 0) throw new Error('SBLC has no ' + k);
+           return 'sb' + k.slice(2);
+         }}
+};
+function CONF() { return CONFS[typeof ROUTE !== 'undefined' && ROUTE && ROUTE.view === 'sblc' ? 'sblc' : 'sfblc']; }
+function confInfo(c) { return Object.assign({}, c.base().info, M.cfg[c.key('sfInfo')] || {}); }
+/* As sf(): members never see hidden coaching or board-only schedule rows. */
+function confList(c, k) {
+  if (c.id === 'sfblc') return sf(k);
+  var cfg = M.cfg, off = k === 'sfCoaching' && !M.officer ? (cfg[c.key('sfCoachOff')] || []) : null, board = k === 'sfSchedule' && !M.officer;
+  return (cfg[c.key(k)] || []).filter(function (x) { return x && x.id && !(off && (x.hidden || off.indexOf(x.event) > -1)) && !(board && x.board); });
+}
+function confOver(c) { var i = confInfo(c), d = daysTo(i.end || i.start); return d !== null && d < 0; }
+function cf(k) { return confList(CONF(), k); }
+function cfRaw(k) { return M.cfg[CONF().key(k)]; }
+function cfInfo() { return CONF().id === 'sfblc' ? sfInfo() : confInfo(CONF()); }
+function cfSet() { return !!cfInfo().start; }
+/* Saves hub keys (SFBLC names) under the conference on screen. A key SBLC
+   does not have throws, so nothing lands in an SFBLC key by mistake. */
+function cfSave(changes, msg) {
+  var c = CONF(), out = {};
+  Object.keys(changes).forEach(function (k) { out[c.key(k)] = changes[k]; });
+  return saveCfg(out, msg);
+}
+/* The conference's competition teams: SFBLC's are on cfg.teams (kind flc), SBLC's on cfg.sbTeams. */
+function cfTeams() { return CONF().id === 'sblc' ? M.sbTeams : M.teams.filter(function (t) { return t.kind === 'flc'; }); }
+function cfCap(e) {
+  var c = CONF(); if (c.id === 'sfblc') return capFor(M.cfg, e);
+  var v = (cfInfo().caps || {})[e] || c.base().caps[e] || [1, 4];
+  return {min: +v[0] || 1, max: +v[1] || 4};
+}
+/* The events: SFBLC's as the Teams board lists them (views.js), SBLC's known
+   one plus whatever events its teams are for. */
+function cfEvents() {
+  if (CONF().id === 'sfblc') return boardEvents();
+  var out = SBLC_2027.events.slice();
+  M.sbTeams.forEach(function (t) { if (t.event && out.indexOf(t.event) < 0) out.push(t.event); });
+  return out;
+}
+/* Who is going, and the signed-in person's events, for the conference on screen. */
+function cfGoing(p) { return CONF().id === 'sblc' ? !!p.sbGoing : !!p.going; }
+function cfMyEvents() { return CONF().id === 'sblc' ? M.me.sbEvents : M.me.events; }
+
 /* ---------- talking to the backend ---------- */
 function creds() {
   var s = lsGet(KEYS.session);
@@ -268,7 +371,8 @@ function build(raw) {
     var k = flat(name); if (!k) return null;
     return byKey[k] || (byKey[k] = {key: k, name: String(name).trim(), email: '', role: 'member', year: 0, track: '', mbti: '',
       avail: [], lead: false, org: '', prefs: {}, notes: '', teams: [], events: [], clients: [], answered: null,
-      hw: {missing: [], late: []}, absent: 0, meetings: 0, reach: null, custom: [], room: null});
+      hw: {missing: [], late: []}, absent: 0, meetings: 0, reach: null, custom: [], room: null,
+      sbTeams: [], sbEvents: [], sbRoom: null, sbGoing: false});
   };
   if (raw.roster && raw.roster.roster) raw.roster.roster.forEach(function (u) {
     if (u.isMaster) return;
@@ -305,6 +409,19 @@ function build(raw) {
   (cfg.rooms || []).forEach(function (r) {
     (r.members || []).forEach(function (m) { var p = byKey[flat(m)]; if (p) p.room = r; });
   });
+  /* SBLC: its own teams, rooms and list of who else is going (cfg.sbTeams, sbRooms, sbGoing). */
+  var sbTeams = (cfg.sbTeams || []).filter(function (t) { return t && t.id; });
+  sbTeams.forEach(function (t) {
+    (t.members || []).forEach(function (m) {
+      var p = byKey[flat(m)] || person(m); if (!p) return;
+      p.sbTeams.push(t);
+      if (t.event && p.sbEvents.indexOf(t.event) < 0) p.sbEvents.push(t.event);
+    });
+  });
+  (cfg.sbRooms || []).forEach(function (r) {
+    (r && r.members || []).forEach(function (m) { var p = byKey[flat(m)]; if (p) p.sbRoom = r; });
+  });
+  var sbGoing = {}; (cfg.sbGoing || []).forEach(function (n) { sbGoing[flat(n)] = 1; });
   var tagsMap = cfg.memberTags || {};
   Object.keys(byKey).forEach(function (k) { byKey[k].custom = (tagsMap[k] || []).slice(); });
 
@@ -342,6 +459,7 @@ function build(raw) {
     });
   }
   if (raw.msgs && raw.msgs.reach) Object.keys(byKey).forEach(function (k) { byKey[k].reach = !!raw.msgs.reach[k]; });
+  Object.keys(byKey).forEach(function (k) { var p = byKey[k]; p.sbGoing = p.sbTeams.length > 0 || !!sbGoing[k] || !!p.sbRoom; });
 
   var people = Object.keys(byKey).map(function (k) { return byKey[k]; })
     /* An officer who is not on the roster themselves (the club account) is not a member. */
@@ -373,7 +491,7 @@ function build(raw) {
        msgs: (raw.msgs && raw.msgs.msgs) || [], msgsReady: !!(raw.msgs && raw.msgs.ok), pushOn: raw.msgs ? !!raw.msgs.pushOn : null,
        mailLeft: raw.msgs ? raw.msgs.mailLeft : null, done: (raw.msgs && raw.msgs.done) || {},
        inbox: (raw.inbox && raw.inbox.msgs) || [], inboxReady: !!(raw.inbox && raw.inbox.ok), myDone: (raw.inbox && raw.inbox.done) || {},
-       demo: DEMO};
+       sbTeams: sbTeams, demo: DEMO};
   return M;
 }
 
@@ -386,6 +504,7 @@ function build(raw) {
 var SERVER_TAGS = {all: 1, sfblc: 1, yr: 1, tr: 1, org: 1, team: 1, ev: 1, client: 1, tag: 1, name: 1};
 var GROUPS = {
   sfblc:  {label: 'SFBLC', tone: 'gold'},
+  sblc:   {label: 'SBLC', tone: 'blue'},
   year:   {label: 'Year', tone: 'ink'},
   track:  {label: 'Track', tone: 'blue'},
   org:    {label: 'Org', tone: 'green'},
@@ -403,6 +522,9 @@ function tagsOf(p, cfg, officer) {
   p.events.forEach(function (e) { out.push(tag('ev:' + e, e, 'sfblc')); });
   if (p.going) out.push(tag('sfblc', 'Going to SFBLC', 'sfblc', {quiet: true}));
   if (p.going && !p.events.length) out.push(tag('gap:unplaced', 'SFBLC · no team yet', 'gap'));
+  /* SBLC tags are worked out here, never by the backend (not in SERVER_TAGS). */
+  p.sbEvents.forEach(function (e) { out.push(tag('sbev:' + e, e, 'sblc')); });
+  if (p.sbGoing) out.push(tag('sblc', 'Going to SBLC', 'sblc', {quiet: true}));
   if (p.year) out.push(tag('yr:' + p.year, p.year === 2 ? '2nd year' : '1st year', 'year'));
   if (p.track) out.push(tag('tr:' + p.track, p.track, 'track'));
   if (p.org) out.push(tag('org:' + p.org, p.org, 'org'));
@@ -430,6 +552,8 @@ function hasTag(p, id) {
   if (id.indexOf('name:') === 0) return flat(id.slice(5)) === p.key;
   if (id.indexOf('team:') === 0) return p.teams.some(function (t) { return t.id === id.slice(5); });
   if (id === 'sfblc') return !!p.going;
+  if (id === 'sblc') return !!p.sbGoing;
+  if (id.indexOf('sbteam:') === 0) return (p.sbTeams || []).some(function (t) { return t.id === id.slice(7); });
   var f = flat(id);
   return (p.tags || []).some(function (t) { return flat(t.id) === f; });
 }
@@ -473,6 +597,8 @@ function tagIndex(people) {
 function tagLabel(id) {
   if (id === 'all') return 'Everyone';
   if (id === 'sfblc') return 'Going to SFBLC';
+  if (id === 'sblc') return 'Going to SBLC';
+  if (id.indexOf('sbteam:') === 0) { var st = (M.sbTeams || []).filter(function (x) { return x.id === id.slice(7); })[0]; return st ? teamName(st) : 'An SBLC team'; }
   if (id.indexOf('team:') === 0) { var t = M.teams.filter(function (x) { return x.id === id.slice(5); })[0]; return t ? teamName(t) : 'A team'; }
   if (id.indexOf('name:') === 0) return id.slice(5);
   for (var i = 0; i < M.people.length; i++) {
@@ -482,7 +608,7 @@ function tagLabel(id) {
   var p = id.split(':');
   return p[1] || p[0];
 }
-function teamName(t) { return t.kind === 'flc' ? (t.name || t.event) : (t.name || t.client || 'Team'); }
+function teamName(t) { return t.kind === 'flc' || t.kind === 'sblc' ? (t.name || t.event) : (t.name || t.client || 'Team'); }
 
 /* ---------- SFBLC data on the club record ---------- */
 /* Members never see what officers keep to themselves: coaching slots (or a
@@ -664,6 +790,11 @@ function calEvents(mineOnly) {
   sf('sfSchedule').concat(sf('sfCoaching')).forEach(function (it) {
     if (mineOnly && !isForMe(it)) return;
     out.push({id: it.id, title: it.title || it.topic, date: it.date, time: it.start ? fmtTime(it.start) : '', where: it.where || '', src: it.topic ? 'coaching' : 'sfblc'});
+  });
+  /* SBLC's schedule (and its coaching slots, as coaching) once they have a day. */
+  confList(CONFS.sblc, 'sfSchedule').concat(confList(CONFS.sblc, 'sfCoaching')).forEach(function (it) {
+    if (!it.date || (mineOnly && !isForMe(it))) return;
+    out.push({id: it.id, title: it.title || it.topic, date: it.date, time: it.start ? fmtTime(it.start) : '', where: it.where || '', src: it.topic ? 'coaching' : 'sblc'});
   });
   (M.cfg.work || []).forEach(function (w) {
     if (w && w.due && (!mineOnly || workFor(w, M.me) || M.officer)) out.push({id: 'due-' + w.id, title: 'Due: ' + w.title, date: w.due, time: '11:59 pm', src: 'due'});

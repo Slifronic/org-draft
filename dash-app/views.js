@@ -279,7 +279,7 @@ function overviewMember() {
 function ordinalWord(n) { var t = n % 100; return n + ((t > 10 && t < 14) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th')); }
 
 function checklistCard(compact) {
-  var list = sf('sfChecklist').filter(isForMe);
+  var list = cf('sfChecklist').filter(isForMe);
   var h = '<section class="card"><header><h3>Your checklist</h3><span class="count">' + list.filter(function (c) { return M.myDone[c.id]; }).length + '/' + list.length + '</span></header>';
   if (!list.length) return h + empty('Nothing to do yet', '') + '</section>';
   return h + '<ul class="checks">' + list.map(function (c) {
@@ -431,13 +431,15 @@ var SF_FIX = {
   sfCoaching: function (it, f) {
     if (f !== 'event' && f !== 'team') return;
     if (f === 'event') delete it.team;
-    var t = it.team ? M.teams.filter(function (x) { return x.id === it.team; })[0] : null;
+    var c = CONF(), t = it.team ? cfTeams().filter(function (x) { return x.id === it.team; })[0] : null;
     if (!t) delete it.team;
-    it['for'] = {tags: t ? ['team:' + t.id] : it.event ? ['ev:' + it.event] : ['sfblc'], names: []};
-    it.topic = (t ? teamName(t) : it.event || 'SFBLC') + ' coaching';
+    it['for'] = {tags: t ? [c.teamTag + t.id] : it.event ? [c.evTag + it.event] : [c.tag], names: []};
+    it.topic = (t ? teamName(t) : it.event || c.label) + ' coaching';
   }
 };
-function sfList(k) { return k === 'sfSeason' ? sfSeason() : sf(k); }
+function sfList(k) { return k === 'sfSeason' ? sfSeason() : cf(k); }
+/* The season strip is SFBLC's own key; everything else goes to the conference on screen. */
+function sfSaveKey(k) { return k === 'sfSeason' ? saveCfg : cfSave; }
 function sfField(el) {
   var k = el.getAttribute('data-sfk'), id = el.getAttribute('data-id'), f = el.getAttribute('data-f'), sub = el.getAttribute('data-sub');
   var raw = el.type === 'checkbox' ? el.checked : String(el.value).trim(), v = raw;
@@ -453,11 +455,11 @@ function sfField(el) {
     if (SF_FIX[k]) SF_FIX[k](it, f);
     ch[k] = list;
   } else {
-    var o = JSON.parse(JSON.stringify(M.cfg[k] || {}));
+    var o = JSON.parse(JSON.stringify(cfRaw(k) || {}));
     if (sub != null) { o[f] = o[f] || {}; if (o[f][sub] === v) return; o[f][sub] = v; } else { if (o[f] === v) return; o[f] = v; }
     ch[k] = o;
   }
-  saveCfg(ch, 'Saved.');
+  sfSaveKey(k)(ch, 'Saved.');
 }
 /* Saved a beat later, so the field Tab moved to is the one that keeps focus through the redraw. */
 document.addEventListener('change', function (e) {
@@ -468,14 +470,14 @@ document.addEventListener('change', function (e) {
 /* A new row or link, its first field ready to type in. */
 function sfAddItem(k, item, fk) {
   var ch = {}; ch[k] = sfList(k).concat([item]);
-  saveCfg(ch, 'Added.');
+  sfSaveKey(k)(ch, 'Added.');
   var el = document.querySelector('[data-fk="' + (window.CSS && CSS.escape ? CSS.escape(fk) : fk) + '"]');
   if (el) { el.focus(); if (el.select) el.select(); }
 }
 ACT_EXT.sfDelRow = function (el, d) {
   confirmSheet('Delete this?', 'It disappears for everyone, and no reminders go out for it.', 'Delete', function () {
     var ch = {}; ch[d.k] = sfList(d.k).filter(function (x) { return x.id !== d.id; });
-    saveCfg(ch, 'Deleted.');
+    sfSaveKey(d.k)(ch, 'Deleted.');
   });
 };
 
@@ -489,7 +491,7 @@ function mineToggle() {
     '<button class="' + (!SFV.mine ? 'on' : '') + '" data-act="mine" data-v="0">Everything</button></div>';
 }
 function sfSchedule() {
-  var all = sf('sfSchedule'), pos = {};
+  var all = cf('sfSchedule'), pos = {};
   all.forEach(function (x, i) { pos[x.id] = i; });
   /* Like the cue sheet, a time after midnight (curfew at 12) ends its day rather than starting it. */
   var key = function (x) { var t = x.start || '99'; return x.date + (t < '04:00' ? '3' + t : t); };
@@ -498,8 +500,9 @@ function sfSchedule() {
   var shown = SFV.mine && !M.officer ? list.filter(isForMe) : list;
   var h = '<section class="toolbar">' + (M.officer ? '' : mineToggle()) + '<span class="grow"></span>' +
     (M.officer ? '<button class="btn sm ghost" data-act="new" data-kind="sfSchedule">' + icon('plus') + 'Add on another day</button>' : '') + '</section>';
-  if (!list.length) return h + empty('No schedule yet', 'CAPBL has not sent the programs packet. Start from the three known days and add times as they come.',
-    M.officer ? '<button class="btn" data-act="run" data-run="starter">Load ' + esc(sfInfo().name) + ' starter</button>' : '');
+  if (!list.length) return h + empty('No schedule yet', CONF().id === 'sfblc' ? 'CAPBL has not sent the programs packet. Start from the three known days and add times as they come.'
+      : cfSet() ? 'Start from the conference days and add times as CAPBL sends them.' : 'The days show here once the dates are set.',
+    M.officer ? '<button class="btn" data-act="run" data-run="starter">Load ' + esc(cfInfo().name) + ' starter</button>' : '');
   var days = {};
   shown.forEach(function (it) { (days[it.date] = days[it.date] || []).push(it); });
   if (M.officer) h += '<datalist id="ebodlist">' + ebod().map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>';
@@ -531,7 +534,7 @@ function cueRow(it) {
 }
 ACT_EXT.sfAddCue = function (el, d) {
   var id = uid('s');
-  sfAddItem('sfSchedule', {id: id, date: d.date, start: '', end: '', title: 'New item', who: '', where: '', note: '', kind: 'general', 'for': {tags: ['sfblc'], names: []}}, 'sfSchedule|' + id + '|title|');
+  sfAddItem('sfSchedule', {id: id, date: d.date, start: '', end: '', title: 'New item', who: '', where: '', note: '', kind: 'general', 'for': {tags: [CONF().tag], names: []}}, 'sfSchedule|' + id + '|title|');
 };
 
 /* ---------- coaching: a section per event ----------
@@ -540,22 +543,23 @@ ACT_EXT.sfAddCue = function (el, d) {
    and down, or to another event; members see their own events' sections.
    A slot, or a whole event, can be hidden: members stop seeing it and no
    reminders go out, but it stays here for officers to bring back. */
-function sfCoachOff() { return M.cfg.sfCoachOff || []; }
+function sfCoachOff() { return cfRaw('sfCoachOff') || []; }
 function sfCoachEvents() {
-  var evs = boardEvents().filter(function (e) { return SFBLC.events.indexOf(e) > -1 || sf('sfCoaching').some(function (c) { return c.event === e; }); });
+  var sfb = CONF().id === 'sfblc', mine = cfMyEvents();
+  var evs = cfEvents().filter(function (e) { return !sfb || SFBLC.events.indexOf(e) > -1 || cf('sfCoaching').some(function (c) { return c.event === e; }); });
   if (!M.officer) evs = evs.filter(function (e) { return sfCoachOff().indexOf(e) < 0; });
-  if (!M.officer && M.me.events && M.me.events.length) evs = evs.filter(function (e) { return M.me.events.indexOf(e) > -1; });
+  if (!M.officer && mine && mine.length) evs = evs.filter(function (e) { return mine.indexOf(e) > -1; });
   return evs;
 }
-function coachTeam(c) { return c.team ? M.teams.filter(function (t) { return t.id === c.team; })[0] : null; }
+function coachTeam(c) { return c.team ? cfTeams().filter(function (t) { return t.id === c.team; })[0] : null; }
 function sfCoachingView() {
-  var all = sf('sfCoaching'), evs = sfCoachEvents(), now = new Date(), off = sfCoachOff();
+  var all = cf('sfCoaching'), evs = sfCoachEvents(), now = new Date(), off = sfCoachOff(), mine = cfMyEvents();
   var loose = all.filter(function (c) { return !c.event || evs.indexOf(c.event) < 0 && M.officer; }).filter(function (c) { return M.officer || isForMe(c); });
-  var h = '<p class="lede">' + (M.officer ? 'One section per event. Add a slot with the time, the team, the place and the EBOD member running it; the people it is for are reminded the day before and an hour before. Hide a slot or a whole event to take it off members’ screens without losing it.'
-    : M.me.events && M.me.events.length ? 'Coaching for your event' + (M.me.events.length > 1 ? 's' : '') + ': when, where, and who on the board is running it.' : 'Coaching for each event: when, where, and who on the board is running it.') + '</p>';
+  var h = '<p class="lede">' + (M.officer ? 'One section per event. Add a slot with the time, the team, the place and the EBOD member running it' + (CONF().id === 'sfblc' ? '; the people it is for are reminded the day before and an hour before' : '') + '. Hide a slot or a whole event to take it off members’ screens without losing it.'
+    : mine && mine.length ? 'Coaching for your event' + (mine.length > 1 ? 's' : '') + ': when, where, and who on the board is running it.' : 'Coaching for each event: when, where, and who on the board is running it.') + '</p>';
   if (M.officer) h += '<datalist id="ebodlist">' + ebod().map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>';
   var section = function (e, list, title) {
-    var teams = M.teams.filter(function (t) { return t.kind === 'flc' && t.event === e; }).length, hid = e && off.indexOf(e) > -1;
+    var teams = cfTeams().filter(function (t) { return t.event === e; }).length, hid = e && off.indexOf(e) > -1;
     return '<section class="card coachev' + (hid ? ' off' : '') + '"><header><h3>' + esc(title || e) + '</h3>' + (e ? '<span class="hint">' + plural(teams, 'team') + '</span>' : '') + '<span class="count">' + list.length + '</span>' +
       (hid ? '<span class="badge">Hidden from members</span>' : '') +
       (M.officer && e ? '<button class="qbtn" data-act="sfAddCoach" data-ev="' + esc(e) + '">' + icon('plus') + '<span>Add a slot</span></button>' +
@@ -567,14 +571,14 @@ function sfCoachingView() {
   };
   h += '<div class="cuedays">' + evs.map(function (e) { return section(e, all.filter(function (c) { return c.event === e; })); }).join('') +
     (loose.length ? section('', loose, 'Other sessions') : '') + '</div>';
-  if (!evs.length && !loose.length) h += empty('No events yet', 'Events come from the SFBLC teams.');
+  if (!evs.length && !loose.length) h += empty('No events yet', 'Events come from the ' + CONF().label + ' teams.');
   return h;
 }
 function coachRow(c, i, n, now, evOff) {
   var past = c.date && at(c.date, c.end || c.start || '23:59') < now, t = coachTeam(c);
   var cls = 'cuerow' + (past ? ' past' : '') + (c.hidden || evOff ? ' off' : '');
   if (!M.officer) return '<div class="' + cls + '" role="row"><span class="ct" role="cell"><b>' + esc(c.date ? fmtDay(c.date, true) : 'Day to be set') + '</b><small>' + esc(fmtSpan(c)) + '</small></span>' +
-    '<span class="cw" role="cell"><b>' + esc(t ? teamName(t) : 'Everyone in ' + (c.event || 'SFBLC')) + '</b>' + (t && isForMe(c) ? ' <span class="badge">Yours</span>' : '') +
+    '<span class="cw" role="cell"><b>' + esc(t ? teamName(t) : 'Everyone in ' + (c.event || CONF().label)) + '</b>' + (t && isForMe(c) ? ' <span class="badge">Yours</span>' : '') +
       (t ? '<small>' + esc((t.members || []).join(', ')) + '</small>' : '') + '</span>' +
     '<span class="cl" role="cell">' + esc(c.where || 'Place to be set') + sfMapLink(c.where) + (safeUrl(c.link) ? ' · <a href="' + esc(safeUrl(c.link)) + '" target="_blank" rel="noopener">Join link</a>' : '') + '</span>' +
     '<span class="cp" role="cell">' + esc(c.coach || 'To be named') + '</span></div>';
@@ -582,7 +586,7 @@ function coachRow(c, i, n, now, evOff) {
   return '<div class="' + cls + '" role="row"><span class="ct" role="cell">' + sfIn(k, id, 'date', c.date, {type: 'date', label: 'Day', max: 10}) +
     '<span class="tt2">' + sfIn(k, id, 'start', c.start, {type: 'time', label: 'Starts', max: 5}) + '<i>–</i>' + sfIn(k, id, 'end', c.end, {type: 'time', label: 'Ends', max: 5}) + '</span></span>' +
     '<span class="cw" role="cell"><select class="inl" ' + sfAttrs(k, id, 'team') + ' aria-label="Team"><option value="">Whole event</option>' +
-      M.teams.filter(function (x) { return x.kind === 'flc' && x.event === c.event; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.team ? ' selected' : '') + '>' + esc(teamName(x)) + '</option>'; }).join('') + '</select>' +
+      cfTeams().filter(function (x) { return x.event === c.event; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.team ? ' selected' : '') + '>' + esc(teamName(x)) + '</option>'; }).join('') + '</select>' +
       (t ? '<small>' + esc((t.members || []).join(', ')) + '</small>' : '') + '</span>' +
     '<span class="cl" role="cell">' + sfIn(k, id, 'where', c.where, {max: 80, label: 'Where', ph: 'Room, building or call link'}) + '</span>' +
     '<span class="cp" role="cell">' + sfIn(k, id, 'coach', c.coach, {max: 60, label: 'EBOD member', ph: 'EBOD member', list: 'ebodlist'}) + '</span>' +
@@ -595,45 +599,45 @@ function coachRow(c, i, n, now, evOff) {
 }
 ACT_EXT.sfAddCoach = function (el, d) {
   var id = uid('k');
-  sfAddItem('sfCoaching', {id: id, event: d.ev, topic: d.ev + ' coaching', date: '', start: '', end: '', where: '', coach: '', 'for': {tags: ['ev:' + d.ev], names: []}}, 'sfCoaching|' + id + '|date|');
+  sfAddItem('sfCoaching', {id: id, event: d.ev, topic: d.ev + ' coaching', date: '', start: '', end: '', where: '', coach: '', 'for': {tags: [CONF().evTag + d.ev], names: []}}, 'sfCoaching|' + id + '|date|');
 };
 /* Hidden slots are not reminded about; showing one again turns its reminders back on. */
 function coachSetHidden(c, on) {
   if (on) { c.hidden = true; c.remind = false; } else { delete c.hidden; delete c.remind; }
 }
 ACT_EXT.sfCoachHide = function (el, d) {
-  var list = JSON.parse(JSON.stringify(sf('sfCoaching'))), c = list.filter(function (x) { return x.id === d.id; })[0];
+  var list = JSON.parse(JSON.stringify(cf('sfCoaching'))), c = list.filter(function (x) { return x.id === d.id; })[0];
   if (!c) return;
   coachSetHidden(c, !c.hidden);
-  saveCfg({sfCoaching: list}, c.hidden ? 'Hidden from members.' : 'Members can see it again.');
+  cfSave({sfCoaching: list}, c.hidden ? 'Hidden from members.' : 'Members can see it again.');
 };
 ACT_EXT.sfCoachEvHide = function (el, d) {
-  var off = sfCoachOff().slice(), i = off.indexOf(d.ev), list = JSON.parse(JSON.stringify(sf('sfCoaching')));
+  var off = sfCoachOff().slice(), i = off.indexOf(d.ev), list = JSON.parse(JSON.stringify(cf('sfCoaching')));
   if (i > -1) off.splice(i, 1); else off.push(d.ev);
   list.forEach(function (c) { if (c.event === d.ev) { if (i > -1) { if (!c.hidden) delete c.remind; } else c.remind = false; } });
-  saveCfg({sfCoachOff: off, sfCoaching: list}, i > -1 ? d.ev + ' coaching is back on members’ screens.' : d.ev + ' coaching is hidden from members.');
+  cfSave({sfCoachOff: off, sfCoaching: list}, i > -1 ? d.ev + ' coaching is back on members’ screens.' : d.ev + ' coaching is hidden from members.');
 };
 ACT_EXT.sfCoachClear = function (el, d) {
-  var n = sf('sfCoaching').filter(function (c) { return c.event === d.ev; }).length;
+  var n = cf('sfCoaching').filter(function (c) { return c.event === d.ev; }).length;
   confirmSheet('Delete every ' + d.ev + ' coaching slot?', plural(n, 'slot') + ' disappear for everyone, and no reminders go out for them. To keep them but take them off members’ screens, use Hide instead.', 'Delete ' + plural(n, 'slot'), function () {
-    saveCfg({sfCoaching: sf('sfCoaching').filter(function (c) { return c.event !== d.ev; })}, 'Deleted.');
+    cfSave({sfCoaching: cf('sfCoaching').filter(function (c) { return c.event !== d.ev; })}, 'Deleted.');
   });
 };
 /* Up or down among the same event's slots; the list keeps the rest where they were. */
 ACT_EXT.sfMoveCoach = function (el, d) {
-  var list = sf('sfCoaching').slice(), me = list.filter(function (x) { return x.id === d.id; })[0];
+  var list = cf('sfCoaching').slice(), me = list.filter(function (x) { return x.id === d.id; })[0];
   if (!me) return;
   var same = list.filter(function (x) { return x.event === me.event; }), i = same.indexOf(me), other = same[i + (+d.dir)];
   if (!other) return;
   var a = list.indexOf(me), b = list.indexOf(other);
   list[a] = other; list[b] = me;
-  saveCfg({sfCoaching: list}, 'Moved.');
+  cfSave({sfCoaching: list}, 'Moved.');
 };
 
 function sfChecklistOfficer() {
-  var list = sf('sfChecklist');
+  var list = cf('sfChecklist');
   var h = '<section class="toolbar"><span class="grow"></span><button class="btn sm" data-act="new" data-kind="sfChecklist">' + icon('plus') + 'Add item</button></section>';
-  if (!list.length) return h + empty('No checklist yet', '', '<button class="btn" data-act="run" data-run="starter">Load ' + esc(sfInfo().name) + ' starter</button>');
+  if (!list.length) return h + empty('No checklist yet', '', '<button class="btn" data-act="run" data-run="starter">Load ' + esc(cfInfo().name) + ' starter</button>');
   return h + '<section class="card"><ul class="progress wide">' + list.map(function (c) {
     var want = resolve(c['for']), done = {}, got = 0;
     (M.done[c.id] || []).forEach(function (k) { done[k] = 1; });
@@ -649,19 +653,23 @@ function sfChecklistOfficer() {
 /* ---------- about ---------- */
 function sfVenueQ(i) { return [i.venue, i.city].filter(Boolean).join(', '); }
 function sfAbout() {
-  var i = sfInfo(), ed = M.officer && PE.on, links = sf('sfLinks'), mapUrl = safeUrl(i.mapUrl) || rideMap(sfVenueQ(i));
+  /* SBLC (sblc.js) may have no dates or place yet, and has a registration deadline. */
+  var sb = CONF().id !== 'sfblc', tba = 'Not announced yet';
+  var i = cfInfo(), ed = M.officer && PE.on, links = cf('sfLinks'), mapUrl = safeUrl(i.mapUrl) || (sb && !sfVenueQ(i) ? '' : rideMap(sfVenueQ(i)));
   var h = '<section class="card"><header><h3>' + esc(i.name) + '</h3></header>';
   if (ed) {
     var row = function (label, html) { return '<dt>' + esc(label) + '</dt><dd>' + html + '</dd>'; };
     h += '<dl class="facts ed">' + row('Name', sfIn('sfInfo', '', 'name', i.name, {max: 60, label: 'Name'})) + row('What', sfIn('sfInfo', '', 'full', i.full, {max: 120, label: 'What'})) +
       row('When', '<span class="two">' + sfIn('sfInfo', '', 'start', i.start, {type: 'date', label: 'First day', max: 10}) + sfIn('sfInfo', '', 'end', i.end, {type: 'date', label: 'Last day', max: 10}) + '</span>') +
       row('Where', sfIn('sfInfo', '', 'venue', i.venue, {max: 120, label: 'Venue'}) + sfIn('sfInfo', '', 'city', i.city, {max: 60, label: 'City'})) +
+      (sb ? row('Registration closes', sfIn('sfInfo', '', 'regDue', i.regDue, {type: 'date', label: 'Registration closes', max: 10})) : '') +
       row('Maps link', sfIn('sfInfo', '', 'mapUrl', i.mapUrl, {url: 1, max: 400, label: 'Maps link', ph: 'Leave empty to search Maps for the venue'})) +
       row('Updates', sfIn('sfInfo', '', 'site', i.site, {url: 1, max: 400, label: 'Updates link'})) +
       row('Note', sfTa('sfInfo', '', 'note', i.note, {max: 400, rows: 3, label: 'Note'})) + '</dl>';
   } else {
-    h += '<dl class="facts"><dt>What</dt><dd>' + esc(i.full) + '</dd><dt>When</dt><dd>' + esc(fmtDay(i.start, true)) + ' – ' + esc(fmtDay(i.end, true)) + '</dd>' +
-      '<dt>Where</dt><dd>' + esc(sfVenueQ(i)) + (mapUrl ? ' · <a href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Open in Maps</a>' : '') + '</dd>' +
+    h += '<dl class="facts"><dt>What</dt><dd>' + esc(i.full) + '</dd><dt>When</dt><dd>' + (sb && !i.start ? tba : esc(fmtDay(i.start, true)) + ' – ' + esc(fmtDay(i.end, true))) + '</dd>' +
+      '<dt>Where</dt><dd>' + (sb && !sfVenueQ(i) ? tba : esc(sfVenueQ(i)) + (mapUrl ? ' · <a href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Open in Maps</a>' : '')) + '</dd>' +
+      (sb ? '<dt>Registration</dt><dd>' + (i.regDue ? 'Closes ' + esc(fmtDay(i.regDue, true)) : tba) + '</dd>' : '') +
       (safeUrl(i.site) ? '<dt>Updates</dt><dd><a href="' + esc(safeUrl(i.site)) + '" target="_blank" rel="noopener">' + esc(safeUrl(i.site).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a></dd>' : '') + '</dl>' +
       (i.note ? '<p class="note">' + esc(i.note) + '</p>' : '');
   }
@@ -674,14 +682,15 @@ function sfAbout() {
       return '<a class="qbtn" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener">' + icon('link') + '<span>' + esc(l.label || 'Link') + '</span></a>';
     }).join('') + '</div>') + '</div>';
   h += '</section>' + sfRulesCard(ed);
-  var rub = Object.assign({}, SFBLC.rubrics, i.rubrics || {}), notes = Object.assign({}, SFBLC.eventNote, i.notes || {});
-  h += '<section class="card"><header><h3>Events</h3>' + (M.officer && !ed ? '<span class="hint">Team sizes are editable</span>' : '') + '</header><ul class="evlist">' + boardEvents().map(function (e) {
-    var c = capFor(M.cfg, e), n = M.teams.filter(function (t) { return t.kind === 'flc' && t.event === e; }).length, r = safeUrl(rub[e]);
+  var base = CONF().base(), offered = function (e) { return sb || SFBLC.events.indexOf(e) > -1; };
+  var rub = Object.assign({}, base.rubrics, i.rubrics || {}), notes = Object.assign({}, base.eventNote, i.notes || {});
+  h += '<section class="card"><header><h3>Events</h3>' + (M.officer && !ed ? '<span class="hint">Team sizes are editable</span>' : '') + '</header><ul class="evlist">' + cfEvents().map(function (e) {
+    var c = cfCap(e), n = cfTeams().filter(function (t) { return t.event === e; }).length, r = safeUrl(rub[e]);
     var cap = M.officer ? '<label class="cap">Up to <input type="number" min="1" max="6" value="' + c.max + '" data-act="cap" data-ev="' + esc(e) + '"></label>' : '<span class="meta">Up to ' + c.max + '</span>';
     if (ed) return '<li class="ed"><div><p class="tt">' + esc(e) + '</p>' + sfIn('sfInfo', '', 'notes', notes[e], {sub: e, max: 120, label: e + ' description', ph: 'Case competition'}) +
       sfIn('sfInfo', '', 'rubrics', rub[e], {sub: e, url: 1, max: 400, label: e + ' rubric link', ph: 'Rubric link (https://)'}) + '</div>' + cap + '</li>';
-    return '<li><div><p class="tt">' + esc(e) + (SFBLC.events.indexOf(e) < 0 ? ' <span class="badge bad">Not offered this year</span>' : '') + '</p><p class="meta">' + esc(notes[e] || 'Case competition') + ' · ' + plural(n, 'team') + '</p></div>' +
-      '<div class="evr">' + (r ? '<a class="qbtn" href="' + esc(r) + '" target="_blank" rel="noopener">' + icon('link') + '<span>Rubric</span></a>' : M.officer && SFBLC.events.indexOf(e) > -1 ? '<button class="qbtn" data-act="sfEditMode">' + icon('plus') + '<span>Add rubric</span></button>' : '') + cap + '</div></li>';
+    return '<li><div><p class="tt">' + esc(e) + (!offered(e) ? ' <span class="badge bad">Not offered this year</span>' : '') + '</p><p class="meta">' + esc(notes[e] || 'Case competition') + ' · ' + plural(n, 'team') + '</p></div>' +
+      '<div class="evr">' + (r ? '<a class="qbtn" href="' + esc(r) + '" target="_blank" rel="noopener">' + icon('link') + '<span>Rubric</span></a>' : M.officer && offered(e) ? '<button class="qbtn" data-act="sfEditMode">' + icon('plus') + '<span>Add rubric</span></button>' : '') + cap + '</div></li>';
   }).join('') + '</ul>' + (ed ? '<p class="meta">Each event’s rubric is the rating sheet in CAPBL’s guidelines for it.</p>' : '') + '</section>';
   return h;
 }
@@ -689,7 +698,7 @@ function sfAbout() {
    buddy system, radius, dress code, budget, who to call), one line each,
    plus the walking radius map. Officers edit them with Edit page. */
 function sfRulesCard(ed) {
-  var rules = sf('sfRules'), map = M.cfg.sfRadius || {};
+  var rules = cf('sfRules'), map = (CONF().id === 'sfblc' && M.cfg.sfRadius) || {};
   if (!rules.length && !ed && !map.img) return '';
   var h = '<section class="card rules"><header><h3>Need to know</h3></header>';
   if (ed) h += '<ul class="lkedit rl">' + rules.map(function (r) {
@@ -804,6 +813,8 @@ function inboxList(n) {
 function audiencePicker(target, act) {
   var t = target || {tags: [], names: []};
   var opts = [['all', 'Everyone'], ['sfblc', 'Going to SFBLC']];
+  if (M.people.some(function (p) { return p.sbGoing; })) opts.push(['sblc', 'Going to SBLC']);
+  var sbTeamOpts = (M.sbTeams || []).map(function (x) { return ['sbteam:' + x.id, x.event + ' · ' + teamName(x)]; });
   var groups = tagIndex();
   var section = function (label, list) {
     return list.length ? '<optgroup label="' + esc(label) + '">' + list.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'; }).join('') + '</optgroup>' : '';
@@ -817,6 +828,7 @@ function audiencePicker(target, act) {
   }).join('') + '</div>' +
     '<div class="audrow"><select class="mini" data-act="' + act + 'Add" aria-label="Add a group"><option value="">+ Add a group…</option>' + section('Common', opts) +
     section('SFBLC events', g('sfblc').filter(function (x) { return x[0].indexOf('ev:') === 0; })) + section('SFBLC teams', teamOpts) +
+    section('SBLC events', g('sblc').filter(function (x) { return x[0].indexOf('sbev:') === 0; })) + section('SBLC teams', sbTeamOpts) +
     section('Years', g('year')) + section('Tracks', g('track')) + section('Orgs', g('org')) + section('Consulting clients', g('client')) +
     section('Officer tags', g('custom')) + (M.officer ? section('Available', g('avail')) + section('Needs attention', g('gap')) : '') + '</select>' +
     '<input class="mini" list="namelist" data-act="' + act + 'Name" placeholder="+ Add a person" aria-label="Add a person">' +
@@ -894,12 +906,13 @@ function editorSheet() {
     h += f('where', 'Where', 'text', ' maxlength="80"');
     if (k === 'sfSchedule') h += f('who', 'Who runs it', 'text', ' maxlength="80"') + f('note', 'Notes', 'text', ' maxlength="240"');
     if (k === 'sfCoaching') h += f('coach', 'Coach', 'text', ' maxlength="60" list="namelist2"') + f('link', 'Video link (optional)', 'url', ' placeholder="https://"') +
-      '<label class="fld"><span>Event</span><select name="event"><option value="">Any</option>' + boardEvents().map(function (x) { return '<option' + (it.event === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>Event</span><select name="event"><option value="">Any</option>' + cfEvents().map(function (x) { return '<option' + (it.event === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
       '<datalist id="namelist2">' + (M.cfg.ebod || []).map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>';
     else h += '<label class="fld"><span>Kind</span><select name="kind">' + [['general', 'General'], ['comp', 'Competition'], ['travel', 'Travel'], ['social', 'Social']].map(function (o) { return '<option value="' + o[0] + '"' + (it.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="tick"><input type="checkbox" name="tentative"' + (it.tentative ? ' checked' : '') + '> Tentative</label>' +
       '<label class="tick"><input type="checkbox" name="board"' + (it.board ? ' checked' : '') + '> Board only (members never see it)</label>';
-    h += '<label class="tick"><input type="checkbox" name="remind"' + (it.remind !== false ? ' checked' : '') + '> Remind them automatically</label>';
+    /* Automatic reminders (Code.gs) read SFBLC's schedule and coaching only. */
+    if (CONF().id === 'sfblc') h += '<label class="tick"><input type="checkbox" name="remind"' + (it.remind !== false ? ' checked' : '') + '> Remind them automatically</label>';
   }
   h += '<div class="fld"><span>For</span>' + audiencePicker(it['for'], 'ed') + '<small class="cc">' + plural(resolve(it['for']).length, 'person', 'people') + '</small></div>';
   h += '<div class="sheetacts"><button class="btn" type="submit">Save</button>' + (e.isNew ? '' : '<button class="btn ghost danger" type="button" data-act="delItem">Delete</button>') + '</div></form>';
@@ -916,7 +929,7 @@ var DEMO_EXT = {}, BOOT_EXT = [];
 function rankLine(list) { return list.map(function (e, i) { return '<span class="rk1">' + (i + 1) + '</span>' + esc(e); }).join('<span class="sep">·</span>'); }
 /* A member's row shows their most useful tags, gaps and SFBLC first, and how many more there are. */
 function tagRow(p) {
-  var order = {gap: 0, sfblc: 1, linked: 2, custom: 3, client: 4, track: 5, year: 6, room: 7};
+  var order = {gap: 0, sfblc: 1, sblc: 1, linked: 2, custom: 3, client: 4, track: 5, year: 6, room: 7};
   var list = (p.tags || []).filter(function (t) { return !t.quiet && t.group !== 'avail' && t.group !== 'type' && t.group !== 'org'; })
     .sort(function (a, b) { return (order[a.group] == null ? 9 : order[a.group]) - (order[b.group] == null ? 9 : order[b.group]); });
   var shown = list.slice(0, 5), more = list.length - shown.length;

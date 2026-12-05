@@ -1294,12 +1294,21 @@ function memberCfg_(cfg, meName) {
   /* Board-only schedule rows and hidden coaching slots stay with officers. */
   if (cfg.sfSchedule) c.sfSchedule = cfg.sfSchedule.filter(function (x) { return !(x && x.board); });
   if (cfg.sfCoaching) c.sfCoaching = cfg.sfCoaching.filter(function (x) { return !(x && (x.hidden || (cfg.sfCoachOff || []).indexOf(x.event) > -1)); });
+  /* The same for SBLC (sb* keys, dash-app/sblc.js), and members see only their own SBLC room. */
+  if (cfg.sbSchedule) c.sbSchedule = cfg.sbSchedule.filter(function (x) { return !(x && x.board); });
+  if (cfg.sbCoaching) c.sbCoaching = cfg.sbCoaching.filter(function (x) { return !(x && (x.hidden || (cfg.sbCoachOff || []).indexOf(x.event) > -1)); });
   /* Members may pass the carpool form's link around; the sheet behind it stays with officers. */
   if (cfg.rideForm) c.rideForm = {formUrl: cfg.rideForm.formUrl};
   if (cfg.rooms) {
     var me = flatName_(meName);
     c.rooms = me ? cfg.rooms.filter(function (r) {
       return (r && r.members || []).some(function (m) { return flatName_(m) === me; });
+    }) : [];
+  }
+  if (cfg.sbRooms) {
+    var sbMe = flatName_(meName);
+    c.sbRooms = sbMe ? cfg.sbRooms.filter(function (r) {
+      return (r && r.members || []).some(function (m) { return flatName_(m) === sbMe; });
     }) : [];
   }
   return c;

@@ -148,6 +148,7 @@ var YR_CLEAR = [
   ['work', 'Homework', ['work'], true],
   ['board', 'Notices', ['board'], true],
   ['sf', 'SFBLC: dates, schedule, checklist, coaching, teams, rooms, carpools', ['sfSchedule', 'sfCoaching', 'sfCoachOff', 'sfChecklist', 'sfRules', 'sfLinks', 'sfInfo', 'sfRadius', 'sfSeason', 'flcEvents', 'rooms', 'roomCap', 'selfTeams', 'rideForm'], true],
+  ['sb', 'SBLC: dates, schedule, checklist, coaching, teams, rooms', ['sbSchedule', 'sbCoaching', 'sbCoachOff', 'sbChecklist', 'sbRules', 'sbLinks', 'sbInfo', 'sbTeams', 'sbRooms', 'sbGoing'], true],
   ['clients', 'Client teams and clients', ['clients', 'consultStage'], true],
   ['tags', 'Officer tags and standing notes', ['memberTags', 'standingLog'], true],
   ['ebod', 'The board list (the new board enters itself)', ['ebod'], true],
