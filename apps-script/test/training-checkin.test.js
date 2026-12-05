@@ -224,6 +224,8 @@ test('an officer opens check-in and gets ten minutes of signed tokens', () => {
   assert.ok(TOK.every((x) => /^[a-z0-9]+\.[a-z0-9]+\.[A-Za-z0-9_-]{16}$/.test(x.t)));
   assert.equal(new Set(TOK.map((x) => x.t)).size, 20, 'every window has its own token');
   assert.equal(S.place.r, 150); assert.ok(S.open);
+  assert.equal(ctx.ciPlace_({lat: 37.32, lng: -122.04}).r, 75, 'a place with no radius gets 75 m');
+  assert.equal(ctx.ciPlace_({lat: 37.32, lng: -122.04, r: 5}).r, 25, 'radius is at least 25 m');
   assert.equal(JSON.stringify(r).indexOf('test-secret'), -1);
 });
 

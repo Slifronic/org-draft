@@ -17,7 +17,7 @@ Branch `training-attendance`. Neither feature is live yet: the backend is not de
 - the start time;
 - the late cut-off (default 10 min);
 - the place: MLC, Don Bautista Room, or "Where I am", which can be saved as a place;
-- the radius (default 150 m).
+- the radius: 75 m for MLC and 70 m for Don Bautista by default. Picking a place sets its radius, and the slider still changes it. At 150 m, the Library (138 m from MLC) counted as in the room.
 
 The officer then presses **Show the code**:
 - The code changes every 30 s. It has a countdown bar, a full-screen mode for the projector, and a live list of who checked in that refreshes every 12 s.
@@ -26,6 +26,7 @@ The officer then presses **Show the code**:
 
 **What members see.** Scanning the code opens `/#checkin?t=…`. The member taps **Check me in**, and the phone asks for its location once.
 - The member is marked **Present**, or **Unexcused Late** after the cut-off. The row goes on the club's Attendance tab and syncs to the meeting's sheet tab within about a minute.
+- A check-in with a rough location (accuracy over 250 m, which is what an iPhone sends with Precise Location off) is flagged, and the member is told how to turn Precise Location on.
 - A check-in from outside the radius (with up to 50 m of the phone's error forgiven), or with location denied, unavailable or timed out, is **accepted and flagged** for an officer to review.
 - A row that already says the member came is left alone. A marked absence is replaced by the check-in.
 - A check-in an officer removed cannot be added back by scanning again.

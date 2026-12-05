@@ -5454,7 +5454,7 @@ function ciDist_(a, b) {
 }
 function ciPlace_(p) {
   p = p || {};
-  var lat = Number(p.lat), lng = Number(p.lng), r = Math.round(Number(p.r) || 150);
+  var lat = Number(p.lat), lng = Number(p.lng), r = Math.round(Number(p.r) || 75);
   if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
   return {name: dashClean_(p.name, 60).trim() || 'Meeting place', lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6,
           r: Math.max(25, Math.min(2000, r))};

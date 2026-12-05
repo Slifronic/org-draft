@@ -9,10 +9,13 @@
    officer to keep or remove (Code.gs ciStart … ciCheckIn). */
 'use strict';
 
-/* De Anza places, from OpenStreetMap building outlines (see pbl-open-rooms campus.json). */
+/* De Anza places, from OpenStreetMap building outlines (see pbl-open-rooms campus.json).
+   Each radius covers its building with some room to spare (MLC is 100 x 39 m, the
+   Campus Center 63 x 63 m) but stops short of the Library, 138 m from the MLC point.
+   The server forgives up to 50 m more of the phone's own error. */
 var CI_PLACES = [
-  {id: 'mlc', name: 'MLC (Media & Learning Center)', lat: 37.320813, lng: -122.048091, r: 150},
-  {id: 'bautista', name: 'Don Bautista Room (Campus Center)', lat: 37.3208, lng: -122.04549, r: 150}
+  {id: 'mlc', name: 'MLC (Media & Learning Center)', lat: 37.320813, lng: -122.048091, r: 75},
+  {id: 'bautista', name: 'Don Bautista Room (Campus Center)', lat: 37.3208, lng: -122.04549, r: 70}
 ];
 var CI_STASH = 'orgsystem.ci';
 var CI = {session: null, sessions: null, log: [], viewId: '', tokens: [], skew: 0, win: 30000, timer: null, poll: 0, err: '',
@@ -121,7 +124,7 @@ function ciForm() {
   /* Today's meeting on the calendar sets the default start, if there is one. */
   var ev = (typeof calEvents === 'function' ? calEvents(false) : []).filter(function (e) { return e.date === today() && e.start; })[0];
   var d = new Date(), hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  CI.form = {event: meetingLabel(), start: ev ? ev.start : hm, late: 10, place: 'mlc', r: 150};
+  CI.form = {event: meetingLabel(), start: ev ? ev.start : hm, late: 10, place: 'mlc', r: CI_PLACES[0].r};
   return CI.form;
 }
 function ciLogRow(e) {
@@ -180,7 +183,7 @@ function ciOfficerView() {
     (pick ? '<p class="cipick">' + icon('pin') + esc(pick.name) + ' · ' + pick.lat.toFixed(5) + ', ' + pick.lng.toFixed(5) +
       ' · <a href="https://www.google.com/maps?q=' + pick.lat + ',' + pick.lng + '" target="_blank" rel="noopener noreferrer">Check on a map</a>' +
       (f.place === 'here' ? ' · <button class="link" data-act="ciSavePlace">Save this place</button>' : '') + '</p>' : '') +
-    '<label class="fld cir"><span>Counts as in the room within</span><span class="cirr"><input id="cir" data-fk="cir" type="range" min="50" max="500" step="25" value="' + esc(f.r) + '"><b class="num" id="cirv">' + esc(f.r) + ' m</b></span></label>' +
+    '<label class="fld cir"><span>Counts as in the room within</span><span class="cirr"><input id="cir" data-fk="cir" type="range" min="25" max="500" step="5" value="' + esc(f.r) + '"><b class="num" id="cirv">' + esc(f.r) + ' m</b></span></label>' +
     '<div class="rowacts"><button class="btn" data-act="ciStart">' + icon('checkin') + 'Show the code</button></div>' +
     '<p class="meta">Members sign in, scan, and allow their location once. Nobody is turned away: a check-in from outside the area or without a location is flagged for you to review.</p></section>';
   var past = (CI.sessions || []).filter(function (x) { return !x.open; });
@@ -197,13 +200,18 @@ function ciReadForm() {
   if ($('cievent')) f.event = clean($('cievent').value, 80).trim();
   if ($('cistart')) f.start = $('cistart').value;
   if ($('cilate')) f.late = Math.max(0, Math.min(180, parseInt($('cilate').value, 10) || 0));
-  if ($('cir')) f.r = +$('cir').value || 150;
+  if ($('cir')) f.r = +$('cir').value || 75;
   return f;
 }
 document.addEventListener('input', function (e) {
   if (e.target.id === 'cir') { var v = $('cirv'); if (v) v.textContent = e.target.value + ' m'; CI.form && (CI.form.r = +e.target.value); }
 });
-ACT_EXT.ciPlace = function (el, d) { ciReadForm().place = d.v; render(); };
+ACT_EXT.ciPlace = function (el, d) {
+  var f = ciReadForm(), p = ciPlaces().filter(function (x) { return x.id === d.v; })[0];
+  f.place = d.v;
+  if (p && p.r) f.r = p.r;
+  render();
+};
 ACT_EXT.ciHere = function () {
   var f = ciReadForm();
   if (!navigator.geolocation) return toast('This browser can’t share its location.', true);
@@ -284,7 +292,10 @@ VIEWS.checkin = function () {
       '<p class="cisub">' + esc(st.res.event) + ' · ' + esc(st.res.place) + '</p>' +
       (e.review === 'removed' ? '<p class="note warn">An officer took this check-in off. Talk to them if that’s a mistake.</p>'
         : '<p class="citime"><span class="chip tone-' + (e.kept ? 'green' : late ? 'red' : 'green') + '">' + esc(e.kept ? e.status : late ? 'Late' : 'Present') + '</span> at ' + esc(ciTime(new Date(e.at).getTime())) + '</p>') +
-      (flags.indexOf('outside') > -1 ? '<p class="note">Your phone placed you outside the meeting area, so an officer will confirm this check-in.</p>'
+      (flags.indexOf('imprecise') > -1 ? '<p class="note">Your phone only shared a rough location, so an officer will confirm this check-in. ' +
+          'To fix it for next time: on an iPhone, go to Settings → Privacy &amp; Security → Location Services → Safari Websites and turn on Precise Location. ' +
+          'On Android, allow precise location when Chrome asks.</p>'
+        : flags.indexOf('outside') > -1 ? '<p class="note">Your phone placed you outside the meeting area, so an officer will confirm this check-in.</p>'
         : flags.indexOf('noloc') > -1 ? '<p class="note">No location was shared, so an officer will confirm this check-in.</p>' : '') +
       (late && !e.review ? '<p class="meta">Running late for a reason? Open a ticket with the Discord bot and an officer can excuse it.</p>' : '') +
       '<div class="rowacts"><a class="btn ghost" href="#overview">Go to Home</a></div>';
