@@ -777,7 +777,7 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
    title pinned and a soft fade at the edge saying there is more. */
 :root{--h:380px;--h-sm:300px;--h-lg:520px}
 .bento>.card,.hwlist>.card,.daygrid>.card,.evcol,.unplaced,.cols.cal>.card,.compose>.card,.cols:not(.cal):not(.compose)>.card,.cols>.stack>.card{
-  height:auto;max-height:var(--h-lg);overflow:auto;padding-top:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;
+  height:auto;max-height:var(--h-lg);overflow:auto;padding-top:0;overscroll-behavior:contain;
   background:linear-gradient(var(--card) 30%,transparent) 0 0/100% 28px no-repeat local,linear-gradient(transparent,var(--card) 70%) 0 100%/100% 28px no-repeat local,
              linear-gradient(rgba(0,0,0,.18),transparent) 0 0/100% 10px no-repeat scroll,linear-gradient(transparent,rgba(0,0,0,.22)) 0 100%/100% 12px no-repeat scroll,var(--card)}
 .bento>.card>header,.hwlist>.card>header,.daygrid>.card>header,.unplaced>header,.cols.cal>.card>header,.compose>.card>header,.cols:not(.cal):not(.compose)>.card>header,.cols>.stack>.card>header,.evcol>header{
@@ -1297,16 +1297,50 @@ body.out #view{margin:0 auto;width:100%;max-width:520px}
 }
 
 /* ---- links ---- */
+/* Each kind of link has one colour, used on its icon tile, its label and its filter chip. */
+.lk-app{--k:var(--accent)} .lk-form{--k:var(--plum)} .lk-sheet{--k:var(--ok)} .lk-doc{--k:var(--consult)} .lk-slides{--k:var(--compete)}
+.lk-drive{--k:#d9a93a} .lk-cal{--k:var(--flag)} .lk-discord{--k:#8b8fef} .lk-groupme{--k:#4fb3c8} .lk-insta{--k:#e0709e}
+.lk-fbla{--k:#7ea2e0} .lk-zoom{--k:var(--consult)} .lk-link{--k:var(--mute)}
+:root[data-theme="light"] .lk-drive,:root[data-theme="pbl"] .lk-drive,:root[data-theme="phi-light"] .lk-drive{--k:#946b0c}
+:root[data-theme="light"] .lk-discord,:root[data-theme="pbl"] .lk-discord,:root[data-theme="phi-light"] .lk-discord{--k:#4b4fb0}
+:root[data-theme="light"] .lk-groupme,:root[data-theme="pbl"] .lk-groupme,:root[data-theme="phi-light"] .lk-groupme{--k:#1d7486}
+:root[data-theme="light"] .lk-insta,:root[data-theme="pbl"] .lk-insta,:root[data-theme="phi-light"] .lk-insta{--k:#ad3468}
+:root[data-theme="light"] .lk-fbla,:root[data-theme="pbl"] .lk-fbla,:root[data-theme="phi-light"] .lk-fbla{--k:#24427c}
+.lkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:16px;align-items:stretch}
+.lkgrid .card{max-height:none}
+.lkcard header h3{display:flex;align-items:center;gap:8px}
+.lkcard header h3 .ic{width:18px;height:18px;color:var(--mute)}
+.lkpins{grid-column:1/-1}
+.lkpinlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));column-gap:20px}
+.lkpinlist .lkrow{border-top:0}
+.lkoff{border-style:dashed}
+.lkhint{margin:-4px 0 6px}
 .lklist{list-style:none;margin:0;padding:0}
 .lkrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
 .lkrow:first-child{border-top:0}
-.lkkind{flex:0 0 76px;font-size:12px;color:var(--mute);text-align:center;border:1px solid var(--hair);border-radius:999px;padding:3px 6px}
+.lkic{flex:0 0 36px;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--k);background:color-mix(in srgb,var(--k) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 26%,transparent)}
+.lkic .ic{width:19px;height:19px}
 .lkmain{flex:1;min-width:0}
-.lkt{font-weight:600;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
-.lkt:hover,.lkt:focus-visible{text-decoration:underline}
-.lkmain .meta{margin:2px 0 0;overflow-wrap:anywhere}
-.lkacts{display:flex;gap:4px;flex:0 0 auto}
-@media (max-width:860px){.lkkind{display:none}.lkacts .qbtn span{display:none}}
+.lkt{font-weight:600;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere}
+.lkt .lkout{width:13px;height:13px;flex:0 0 auto;color:var(--mute);transform:rotate(-45deg);transition:transform .2s,color .2s}
+.lkt:hover,.lkt:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.lkrow:hover .lkout{color:var(--k,var(--ink));transform:rotate(-45deg) translateX(2px)}
+.lkmeta{margin:3px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:var(--mute);line-height:1.35}
+.lkk{color:var(--k);font-weight:600;font-size:11.5px;letter-spacing:.02em}
+.lkwho{font-size:11px;border:1px solid var(--rule);border-radius:999px;padding:0 7px}
+.lknote{flex-basis:100%}
+.lkacts{display:flex;gap:4px;flex:0 0 auto;opacity:.55;transition:opacity .15s}
+.lkrow:hover .lkacts,.lkacts:focus-within{opacity:1}
+.lkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.lkbar .search{flex:1 1 220px;max-width:340px}
+.lkkey{display:flex;flex-wrap:wrap;gap:6px}
+.lkchip{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--k) 30%,var(--rule));background:transparent;color:var(--ink);border-radius:999px;padding:4px 10px 4px 7px;font-size:12.5px;cursor:pointer;transition:background .15s,border-color .15s}
+.lkchip .ic{width:15px;height:15px;color:var(--k)}
+.lkchip b{font-weight:600;color:var(--mute);font-size:11.5px}
+.lkchip:hover{background:color-mix(in srgb,var(--k) 10%,transparent)}
+.lkchip.on{background:color-mix(in srgb,var(--k) 20%,transparent);border-color:var(--k)}
+@media (hover:none){.lkacts{opacity:1}}
+@media (max-width:860px){.lkacts .qbtn span{display:none}.lkkey{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;max-width:100%}.lkbar .search{max-width:none}}
 
 /* ---- rides ---- */
 .rides li .rowacts{margin-top:4px}
@@ -1972,3 +2006,94 @@ html.staging body::before{content:'Staging copy · test data, nothing here reach
 :is(.cols,.bento,.hwlist,.daygrid,.t2grid,.t2reqs,.o2orgs,.o2two,.yrgrid,.cigrid)>.card>.empty,
 .cols>.stack>.card:last-child>.empty{flex:1 0 auto;justify-content:center}
 .evcol{display:flex;flex-direction:column}
+
+/* ---------- scrollbars ----------
+   One quiet style everywhere: a thin rounded thumb that floats on a clear
+   track, faint until the pointer is over what scrolls, then a touch
+   stronger, and the accent while it is held. */
+html{scrollbar-gutter:stable}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mute) 28%,transparent) transparent}
+*:hover{scrollbar-color:color-mix(in srgb,var(--mute) 55%,transparent) transparent}
+::-webkit-scrollbar,.card::-webkit-scrollbar,.evcol::-webkit-scrollbar,.people::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb,.card::-webkit-scrollbar-thumb,.evcol::-webkit-scrollbar-thumb,.people::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 32%,transparent);border:4px solid transparent;border-radius:99px;background-clip:padding-box;min-height:40px}
+:hover::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--mute) 58%,transparent)}
+::-webkit-scrollbar-thumb:active{background-color:var(--accent)}
+::-webkit-scrollbar-corner{background:transparent}
+/* Rows of tabs and chips scroll sideways without a bar under them. */
+.subtabs,.wholist,.filters{scrollbar-width:none}
+.subtabs::-webkit-scrollbar,.wholist::-webkit-scrollbar,.filters::-webkit-scrollbar{display:none}
+
+/* ---- Internal Members list (2026-12-05) ----
+   One card with hairline rows and a column header; the name column is fixed so
+   tags start right after the name, and SFBLC reads as a small status pill. */
+.people{border-radius:var(--r);scroll-padding-top:40px}
+.person,.phead{grid-template-columns:auto minmax(200px,250px) minmax(0,1fr) minmax(120px,170px);gap:16px;padding:10px 18px}
+body:not(.officer) .person,body:not(.officer) .phead{grid-template-columns:minmax(200px,250px) minmax(0,1fr) minmax(120px,170px)}
+.person{min-height:60px;transition:background .12s}
+.person:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.person.sel,.person.sel:hover{background:var(--wash)}
+.phead{display:grid;align-items:center;position:sticky;top:0;z-index:1;padding-top:9px;padding-bottom:9px;background:var(--card);border-bottom:1px solid var(--rule);font:600 11px/1 var(--label,var(--font));letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.phead>span:first-child:empty{width:18px}
+.phead>span:last-child{text-align:right}
+.phead+.person{border-top:0}
+.person .tags{align-items:center}
+.person .tags{flex-wrap:nowrap;overflow:hidden}
+.person .tags .chip{white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;display:inline-block}
+.person .tags .moretags{flex:0 0 auto}
+.person .tags .chip>b,.person .tags .chip>i{margin-left:5px}
+@media (max-width:860px){.person .tags{flex-wrap:wrap}}
+.pick{display:grid;place-items:center}
+.sfc{display:flex;justify-content:flex-end;min-width:0}
+.sfc>span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1;padding:5px 9px;border-radius:999px}
+.sfc.yes>span{color:var(--compete);background:color-mix(in srgb,var(--compete) 14%,transparent)}
+.sfc.no>span{color:var(--flag);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--flag) 40%,transparent)}
+.sfc.none>span{color:var(--mute);padding-left:0;padding-right:0}
+.listhead{margin:4px 0 10px}
+@media (max-width:1100px){
+  .person,.phead{grid-template-columns:auto minmax(170px,210px) minmax(0,1fr)}
+  body:not(.officer) .person,body:not(.officer) .phead{grid-template-columns:minmax(170px,210px) minmax(0,1fr)}
+  .phead>span:last-child{display:none}
+  .person .sfc{display:none}
+}
+@media (max-width:860px){
+  .phead{display:none}
+  .person{grid-template-columns:auto minmax(0,1fr);gap:6px 12px;padding:12px 14px}
+  body:not(.officer) .person{grid-template-columns:minmax(0,1fr)}
+  .person .pick{grid-row:span 2;align-self:start;padding-top:7px}
+}
+
+/* ---- Todo items: set up your account (2026-12-05) ---- */
+.stcard{margin-bottom:16px;max-height:none!important}
+.stcard header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.stcard .tag{gap:6px;margin-bottom:4px;font-size:11px}
+.stcard .tag .ic{width:12px;height:12px}
+.stprog{display:flex;align-items:center;gap:10px;min-width:180px}
+.stbar{flex:1;height:6px;border-radius:99px;background:color-mix(in srgb,var(--mute) 22%,transparent);overflow:hidden}
+.stbar i{display:block;height:100%;border-radius:inherit;background:var(--ok);transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.stprog b{font:600 13px/1 var(--mono);color:var(--slate)}
+.stlist{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));column-gap:28px}
+.strow{display:grid;grid-template-columns:24px 34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--hair)}
+.stbox{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--rule);background:transparent;display:grid;place-items:center;padding:0;color:transparent;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.stbox .ic{width:14px;height:14px}
+button.stbox:hover{border-color:var(--ok);color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.stbox.auto{cursor:default;border-style:dashed}
+.strow.done .stbox{background:var(--ok);border:1.5px solid var(--ok);color:var(--card)}
+.stic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.stic .ic{width:18px;height:18px}
+.stt{font-weight:600;line-height:1.3}
+.stwhy{font-size:12.5px;color:var(--mute);line-height:1.4;margin-top:2px}
+.stgo{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.stgo .btn .lkout{width:12px;height:12px;transform:rotate(-45deg)}
+.strow.done .stic{color:var(--mute);background:color-mix(in srgb,var(--mute) 12%,transparent)}
+.strow.done .stt{color:var(--slate);font-weight:500}
+.stcard.all details>summary{list-style:none;cursor:pointer}
+.stcard.all details>summary::-webkit-details-marker{display:none}
+.stcard.all details[open] .stprog b::after{content:''}
+.stcard.all .stbar i{background:var(--ok)}
+@media (max-width:640px){
+  .strow{grid-template-columns:24px 30px minmax(0,1fr)}
+  .stgo{grid-column:3;justify-content:flex-start}
+  .stprog{min-width:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){.stbar i{transition:none}}

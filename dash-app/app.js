@@ -152,6 +152,7 @@ function parseHash() {
   if (qi > -1) { h.slice(qi + 1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); }); h = h.slice(0, qi); }
   var parts = h.split('/'), v = parts[0] || 'overview';
   if (v === 'inbox') v = 'messages';
+  if (v === 'board' || v === 'orgchart') { v = 'overview'; parts = [v]; }
   /* Screens folded into another one (nav.js) open as its sub-tab. */
   if (typeof FOLD !== 'undefined' && FOLD[v]) { parts = [FOLD[v][0], FOLD[v][1]]; v = parts[0]; }
   if (!NAV.some(function (n) { return n.id === v && (!n.officer || !M || M.officer); })) v = 'overview';

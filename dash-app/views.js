@@ -45,7 +45,7 @@ var NAV = [
   {id: 'messages', label: 'Messages', short: 'Messages', member: 'Inbox', memberShort: 'Inbox', group: 'Chapter', tab: 4},
   {id: 'board', label: 'EBOD', short: 'EBOD', group: 'Chapter'},
   {id: 'orgs', label: 'Orgs', short: 'Orgs', group: 'Org Program'},
-  {id: 'homework', label: 'Homework', short: 'Homework', group: 'Org Program', tab: 3},
+  {id: 'homework', label: 'Todo items', short: 'Todo', group: 'Org Program', tab: 3},
   {id: 'cup', label: 'Org Cup', short: 'Org Cup', group: 'Org Program'},
   {id: 'sfblc', label: 'SFBLC', short: 'SFBLC', group: 'Competitions', tab: 2},
   {id: 'teams', label: 'Competition teams', short: 'Teams', group: 'Competitions'},
@@ -244,10 +244,10 @@ function overviewMember() {
   var dueSoon = open.filter(function (w) { return w.due && daysTo(w.due) >= 0; }), overdue = open.filter(function (w) { return w.due && daysTo(w.due) < 0; });
   var org = M.orgs.filter(function (o) { return o.name === me.org; })[0];
   var rank = org ? M.orgs.slice().sort(function (a, b) { return b.cups - a.cups; }).indexOf(org) + 1 : 0;
-  var h = homeHead(me.name.split(' ')[0], '<a class="btn" href="#homework">' + icon('homework') + 'Hand in homework</a>');
+  var h = homeHead(me.name.split(' ')[0], '<a class="btn" href="#homework">' + icon('homework') + 'Todo items</a>');
   h += '<section class="kpis">' +
     (over ? weekKpi() : kpi(info.name, d > 0 ? d + ' days' : d === 0 ? 'Today' : 'On now', mine.length ? esc(mine[0].event) + ' · ' + esc(teamName(mine[0])) : me.going ? 'Team coming soon' : 'Not signed up', '#sfblc')) +
-    kpi('Homework', dueSoon.length + overdue.length, overdue.length ? '<b>' + overdue.length + ' overdue</b>' : dueSoon[0] ? 'Next due ' + esc(dayWord(dueSoon[0].due)) : 'All handed in', '#homework', overdue.length ? 'bad' : '') +
+    kpi('Todo items', dueSoon.length + overdue.length + (typeof stOpen === 'function' ? stOpen() : 0), overdue.length ? '<b>' + overdue.length + ' overdue</b>' : dueSoon[0] ? 'Next due ' + esc(dayWord(dueSoon[0].due)) : 'All handed in', '#homework', overdue.length ? 'bad' : '') +
     (over ? kpi('Org Cup', org ? plural(org.cups, 'cup') : '—', org ? esc(org.name) + ' · ' + (rank === 1 ? 'leading' : ordinalWord(rank) + ' of ' + M.orgs.length) : 'No Org yet', '#cup') :
     kpi('Checklist', doneN + ' of ' + checks.length, checks.length - doneN ? (checks.length - doneN) + ' left before ' + esc(info.name) : 'All done', '#sfblc/checklist', '', checks.length ? doneN / checks.length * 100 : 0)) +
     kpi('Inbox', unreadCount(), unreadCount() ? 'New from EBOD' : 'You are caught up', '#messages') + '</section>';
@@ -262,7 +262,7 @@ function overviewMember() {
   else h += empty('Not signed up for SFBLC', 'Rank your events and confirm you can go.', '<a class="btn sm" href="/teams">Rank my events</a>');
   if (me.room) h += '<p class="room">' + icon('pin') + 'Room' + (me.room.no ? ' ' + esc(me.room.no) : '') + ' with ' + esc((me.room.members || []).filter(function (m) { return flat(m) !== me.key; }).join(', ') || 'no one yet') + '</p>';
   h += '</section>';
-  h += '<section class="card"><header><h3>Homework</h3><a href="#homework">All</a></header>' + (open.length ? '<ul class="progress">' + open.slice(0, 4).map(function (w) {
+  h += '<section class="card"><header><h3>Assignments</h3><a href="#homework">All todo items</a></header>' + (open.length ? '<ul class="progress">' + open.slice(0, 4).map(function (w) {
     var n = w.due ? daysTo(w.due) : null;
     return '<li><div class="pl"><span>' + esc(w.title) + '<small class="' + (n !== null && n < 0 ? 'late' : n !== null && n <= 2 ? 'soon' : '') + '">' + (w.due ? (n < 0 ? 'Overdue · was due ' : 'Due ') + esc(dayWord(w.due)) : 'No due date') + '</small></span>' +
       '<a class="btn sm ghost" href="#homework">Hand in</a></div></li>';
@@ -320,15 +320,15 @@ function renderMembers() {
     (M.officer && nSel ? '<button class="btn sm ghost" data-act="tagSel">Tag ' + nSel + '</button>' : '') +
     (M.officer ? '<button class="btn sm ghost" data-act="csv">CSV</button>' : '') + '</div></section>';
   if (!list.length) return h + empty('No one matches', 'Clear a tag or the search.');
-  h += '<ul class="people">' + list.slice(0, 400).map(function (p) {
+  h += '<ul class="people"><li class="phead" aria-hidden="true">' + (M.officer ? '<span></span>' : '') + '<span>Member</span><span>Tags</span><span>SFBLC</span></li>' + list.slice(0, 400).map(function (p) {
     var on = !!MEM.sel[p.key];
-    var sf0 = p.events.length ? p.events.join(', ') : p.going ? 'Going, no team' : '—';
+    var sf0 = p.events.length ? p.events.join(', ') : p.going ? 'Going, no team' : 'Not going';
     return '<li class="person' + (on ? ' sel' : '') + '">' +
       (M.officer ? '<label class="pick"><input type="checkbox" data-act="sel" data-key="' + esc(p.key) + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(p.name) + '"></label>' : '') +
       '<button class="who" data-act="profile" data-key="' + esc(p.key) + '">' + avatar(p) + '<span><span class="pn">' + esc(p.name) + (p === M.me ? ' <span class="badge">You</span>' : '') + '</span>' +
       '<span class="pe">' + esc(p.org || (p.email && M.officer ? p.email : '')) + '</span></span></button>' +
       tagRow(p) +
-      '<span class="sfc ' + (p.events.length ? 'yes' : p.going ? 'no' : '') + '">' + esc(sf0) + '</span></li>';
+      '<span class="sfc ' + (p.events.length ? 'yes' : p.going ? 'no' : 'none') + '"><span>' + esc(sf0) + '</span></span></li>';
   }).join('') + '</ul>';
   return h;
 }
@@ -848,7 +848,7 @@ function composeView() {
     '<label class="fld"><span>To</span>' + audiencePicker(CMP.target, 'cmp') + '</label>' +
     '<label class="fld"><span>Title</span><input name="title" maxlength="80" required value="' + esc(CMP.title) + '" placeholder="Shows as the notification\'s first line"></label>' +
     '<label class="fld"><span>Message</span><textarea name="body" maxlength="600" rows="4" placeholder="What they need to know or do">' + esc(CMP.body) + '</textarea><small class="cc">' + CMP.body.length + '/600 · notifications show the first 240</small></label>' +
-    '<label class="fld"><span>Tapping it opens</span><select name="url">' + [['/#inbox', 'Their inbox'], ['/#sfblc/schedule', 'SFBLC schedule'], ['/#sfblc/coaching', 'Coaching'], ['/#sfblc/checklist', 'Checklist'], ['/#teams', 'Their team'], ['/#homework', 'Homework']]
+    '<label class="fld"><span>Tapping it opens</span><select name="url">' + [['/#inbox', 'Their inbox'], ['/#sfblc/schedule', 'SFBLC schedule'], ['/#sfblc/coaching', 'Coaching'], ['/#sfblc/checklist', 'Checklist'], ['/#teams', 'Their team'], ['/#homework', 'Todo items']]
       .map(function (o) { return '<option value="' + o[0] + '"' + (CMP.url === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
     '<div class="fld"><span>When</span><div class="seg"><button type="button" class="' + (CMP.when === 'now' ? 'on' : '') + '" data-act="when" data-v="now">Send now</button><button type="button" class="' + (CMP.when === 'later' ? 'on' : '') + '" data-act="when" data-v="later">Schedule</button></div>' +
     (CMP.when === 'later' ? '<input type="datetime-local" name="at" value="' + esc(CMP.at) + '" required>' : '') + '</div>' +
@@ -932,7 +932,7 @@ function tagRow(p) {
   var order = {gap: 0, sfblc: 1, sblc: 1, linked: 2, custom: 3, client: 4, track: 5, year: 6, room: 7};
   var list = (p.tags || []).filter(function (t) { return !t.quiet && t.group !== 'avail' && t.group !== 'type' && t.group !== 'org'; })
     .sort(function (a, b) { return (order[a.group] == null ? 9 : order[a.group]) - (order[b.group] == null ? 9 : order[b.group]); });
-  var shown = list.slice(0, 5), more = list.length - shown.length;
+  var shown = list.slice(0, 3), more = list.length - shown.length;
   return '<div class="tags">' + shown.map(function (t) { return chip(t); }).join('') +
     (more > 0 ? '<button class="chip tone-ink moretags" data-act="profile" data-key="' + esc(p.key) + '">+' + more + '</button>' : '') + '</div>';
 }

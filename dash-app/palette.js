@@ -14,7 +14,7 @@ function palResults(q) {
 
   var acts = M.officer ? [
     ['New message', 'Messages', 'send', go('#messages/compose')],
-    ['Set an assignment', 'Homework', 'homework', function () { location.hash = '#homework'; setTimeout(function () { ACT_EXT.hwNew(); }, 50); }],
+    ['Set an assignment', 'Todo items', 'homework', function () { location.hash = '#homework'; setTimeout(function () { ACT_EXT.hwNew(); }, 50); }],
     ['Take attendance', 'Attendance', 'attendance', go('#attendance/take')],
     ['Add to the SFBLC schedule', 'SFBLC', 'plus', function () { location.hash = '#sfblc/schedule'; setTimeout(function () { openEditor('sfSchedule', {id: uid('s'), date: sfInfo().start, start: '', end: '', title: '', where: '', kind: 'general'}, true); }, 50); }],
     ['Add a coaching session', 'SFBLC', 'plus', function () { location.hash = '#sfblc/coaching'; setTimeout(function () { openEditor('sfCoaching', {id: uid('k'), date: today(), start: '18:00', end: '19:00', topic: '', coach: ''}, true); }, 50); }],
@@ -22,7 +22,7 @@ function palResults(q) {
     ['Import teams from the master sheet', 'Linked sheets', 'teams', function () { RUN.importTeams(); }],
     ['Gaps to close before SFBLC', 'Overview', 'overview', go('#overview')]
   ] : [
-    ['Hand in homework', 'Homework', 'homework', go('#homework')],
+    ['Todo items', 'Todo items', 'homework', go('#homework')],
     ['My SFBLC team', 'Teams', 'teams', go('#teams')],
     ['My checklist', 'SFBLC', 'sfblc', go('#sfblc/checklist')],
     ['Turn on phone notifications', 'Profile', 'bell', go('#profile')]
@@ -55,7 +55,7 @@ function palResults(q) {
       push('Schedule', it.title || it.topic, fmtDay(it.date) + (it.start ? ' · ' + fmtTime(it.start) : '') + (it.where ? ' · ' + it.where : ''), 'calendar', go(it.topic ? '#sfblc/coaching' : '#sfblc/schedule'));
     });
     works().filter(function (w) { return hit(w.title) && (M.officer || workFor(w, M.me)); }).slice(0, 4).forEach(function (w) {
-      push('Homework', w.title, w.due ? 'Due ' + fmtDay(w.due) : 'No due date', 'homework', go('#homework'));
+      push('Todo items', w.title, w.due ? 'Due ' + fmtDay(w.due) : 'No due date', 'homework', go('#homework'));
     });
   }
   return out;

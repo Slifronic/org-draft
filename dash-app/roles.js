@@ -151,7 +151,7 @@ tagRow = function (p) {
   var order = {gap: 0, position: 1, sfblc: 2, linked: 3, custom: 4, client: 5, track: 6, year: 7, room: 8};
   var list = (p.tags || []).filter(function (t) { return !t.quiet && t.group !== 'avail' && t.group !== 'type' && t.group !== 'org'; })
     .sort(function (a, b) { return (order[a.group] == null ? 9 : order[a.group]) - (order[b.group] == null ? 9 : order[b.group]); });
-  var shown = list.slice(0, 5), more = list.length - shown.length;
+  var shown = list.slice(0, 3), more = list.length - shown.length;
   return '<div class="tags">' + shown.map(function (t) { return chip(t); }).join('') +
     (more > 0 ? '<button class="chip tone-ink moretags" data-act="profile" data-key="' + esc(p.key) + '">+' + more + '</button>' : '') + '</div>';
 };

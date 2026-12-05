@@ -833,7 +833,7 @@ VIEWS.homework = function (sub) {
   sub = sub || 'list';
   var toCheck = M.subs.filter(function (s) { return s.status !== 'checked'; }).length;
   var noTrack = o2usesFocus() ? o2trackPeople().filter(function (p) { return !focusOf(p); }).length : 0;
-  var tabs = subtabs(sub, [['list', 'Assignments'], ['review', 'Hand-ins', toCheck], ['tracks', 'Homework tracks', noTrack], ['setup', 'Folders and alerts']], 'homework');
+  var tabs = subtabs(sub, [['list', 'Assignments'], ['review', 'Hand-ins', toCheck], ['tracks', 'Tracks', noTrack], ['setup', 'Folders and alerts']], 'homework');
   if (sub === 'list') {
     var h = o2hwBase('list').replace(/data-act="hwEdit" data-id="([^"]*)">([\s\S]*?)<\/button><a class="qbtn" href="\/homework">/g, function (m, id, inner) {
       return 'data-act="hwEdit" data-id="' + id + '">' + inner + '</button><a class="qbtn" href="#homework/review?w=' + id + '">';
@@ -841,7 +841,7 @@ VIEWS.homework = function (sub) {
     var at = h.indexOf('</section>');
     return at > -1 && h.indexOf('<section class="vhead') === 0 ? h.slice(0, at + 10) + tabs + h.slice(at + 10) : tabs + h;
   }
-  var hd = head('Develop', 'Homework', '<button class="btn sm" data-act="hwNew">' + icon('plus') + 'Set an assignment</button>') + tabs;
+  var hd = head('Develop', 'Todo items', '<button class="btn sm" data-act="hwNew">' + icon('plus') + 'Set an assignment</button>') + tabs;
   if (sub === 'review') return hd + o2review();
   if (sub === 'tracks') return hd + o2tracksView();
   return hd + o2setupView();

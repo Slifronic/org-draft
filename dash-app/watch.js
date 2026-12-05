@@ -7,14 +7,14 @@
 var WATCH_V = '20261109';
 /* section (or section/tab) -> [clip, what it shows] */
 var WATCH = {
-  overview: ['overview', 'Your week, your homework and SFBLC on one page'],
+  overview: ['overview', 'Your week, your todo items and SFBLC on one page'],
   calendar: ['calendar', 'Meetings, SFBLC and due dates, month by month'],
   links: ['links', 'Every link the chapter uses'],
   messages: ['inbox', 'Messages from EBOD and the automatic reminders'],
   board: ['ebod', 'Who is on the board, and who to ask for what'],
   orgchart: ['orgchart', 'Who does what in the chapter'],
   orgs: ['orgs', 'Your Org, and the other five'],
-  homework: ['homework', 'Hand in a file or a link before the due date'],
+  homework: ['homework', 'Finish setting up your account, then hand in assignments before they are due'],
   cup: ['cup', 'Cups your Org earns together'],
   sfblc: ['sfblc', 'The schedule, coaching, checklist and what to know'],
   'sfblc/rides': ['carpools', 'Offer a ride or find one'],

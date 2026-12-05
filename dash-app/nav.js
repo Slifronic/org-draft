@@ -41,6 +41,8 @@ navFolded('board', 'chart', 'board', function () { return VIEWS.orgchart(''); })
 function sfNear() { var i = sfInfo(), d = daysTo(i.end || i.start); return sfSet() && d !== null && d >= -14; }
 function navShown(n) {
   if (n.fold) return false;
+  /* The EBOD section is gone from the menu (Bryant, 2026-12-05); old links open Overview. */
+  if (n.id === 'board') return false;
   if (n.id === 'sfblc' || n.id === 'teams') return M.officer ? sfSet() : sfNear();
   if (n.id === 'consulting' && !M.officer) return M.teams.some(function (t) { return t.kind !== 'flc'; });
   return true;

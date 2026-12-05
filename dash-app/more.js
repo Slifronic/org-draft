@@ -65,8 +65,8 @@ function hwMember() {
   var rank = function (w) { return myHandIn(w.id) ? 2 : (!w.due || daysTo(w.due) >= 0) ? 0 : 1; };
   var list = works().filter(function (w) { return workFor(w, M.me); }).sort(function (a, b) { return rank(a) - rank(b); });
   var open = list.filter(function (w) { return !myHandIn(w.id) && (!w.due || daysTo(w.due) >= 0); });
-  var h = head('Develop', 'Homework', '<p class="hint">' + plural(open.length, 'to hand in', 'to hand in') + '</p>');
-  if (!list.length) return h + empty('No homework for you yet', 'New assignments show up here, and as a notification once those are on.');
+  var h = head('Develop', 'Todo items', '<p class="hint">' + plural(open.length, 'assignment to hand in', 'assignments to hand in') + '</p>');
+  if (!list.length) return h + empty('No assignments for you yet', 'New assignments show up here, and as a notification once those are on.');
   h += '<div class="hwlist">' + list.map(function (w) {
     var got = myHandIn(w.id), kind = w.kind || 'file';
     return '<article class="card hw' + (got ? ' in' : '') + '"><header><div><p class="tag">' + esc(workFor_(w)) + '</p><h3>' + esc(w.title) + '</h3></div>' +
@@ -82,7 +82,7 @@ function hwMember() {
   return h;
 }
 function hwOfficer(sub) {
-  var h = head('Develop', 'Homework', '<button class="btn sm" data-act="hwNew">' + icon('plus') + 'Set an assignment</button>');
+  var h = head('Develop', 'Todo items', '<button class="btn sm" data-act="hwNew">' + icon('plus') + 'Set an assignment</button>');
   var list = works();
   if (!list.length) return h + empty('No assignments yet', 'Set one and it lands in the Drive folder of everyone it is for.', '<button class="btn" data-act="hwNew">Set an assignment</button>');
   var byWork = {};
