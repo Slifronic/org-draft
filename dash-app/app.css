@@ -559,7 +559,7 @@ body{font-size:15.5px;line-height:1.55}
 .cmore{font-size:10.5px;color:var(--mute)}
 .cdots{display:none;gap:3px}
 .cdots i{width:5px;height:5px;background:var(--c,var(--mute))}
-.src-gcal{--c:var(--consult)}.src-club{--c:var(--plum)}.src-season{--c:var(--slate)}.src-sfblc{--c:var(--red)}.src-coaching{--c:var(--compete)}.src-due{--c:var(--ok)}
+.src-gcal{--c:var(--consult)}.src-club{--c:var(--plum)}.src-season{--c:var(--slate)}.src-sfblc{--c:var(--red)}.src-sblc{--c:var(--flag)}.src-coaching{--c:var(--compete)}.src-due{--c:var(--ok)}
 .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--mute)}
 .legend i,.sw{display:inline-block;width:8px;height:8px;background:var(--c);margin-right:6px;vertical-align:0}
 
@@ -654,6 +654,9 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
 
 /* ---------- home screens ---------- */
 .homehead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+/* SBLC's when-and-where strip (sblc.js), or that the dates are not announced yet. */
+.sbhead{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
+.sbhead>div{min-width:0}.sbhead h3{font-size:18px;font-weight:700;margin:2px 0 4px}
 .hd{color:var(--slate);font-size:14.5px}
 .homehead h2{font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.01em;margin-top:2px}
 .qa{display:flex;gap:8px;flex-wrap:wrap}

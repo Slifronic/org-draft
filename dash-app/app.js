@@ -519,7 +519,7 @@ function syncEdit() {
 }
 function openEditor(kind, item, isNew) {
   EDIT = {kind: kind, item: JSON.parse(JSON.stringify(item)), isNew: isNew};
-  if (!EDIT.item['for']) EDIT.item['for'] = {tags: ['sfblc'], names: []};
+  if (!EDIT.item['for']) EDIT.item['for'] = {tags: [CONF().tag], names: []};
   openSheet(editorSheet(), editorSheet);
 }
 function targetOf(act) { return act.indexOf('cmp') === 0 ? CMP.target : EDIT.item['for']; }
@@ -529,14 +529,15 @@ function afterTarget(act) {
 
 /* ---------- actions ---------- */
 var RUN = {
+  /* The starter for the conference on screen (SFBLC anywhere but #sblc). */
   starter: function () {
-    var st = SFBLC.starter(), ch = {};
+    var c = CONF(), st = c.base().starter(), ch = {};
     Object.keys(st).forEach(function (k) {
-      var cur = M.cfg[k];
+      var cur = M.cfg[c.key(k)];
       if (Array.isArray(st[k]) ? !(cur && cur.length) : !cur) ch[k] = st[k];
     });
-    if (!Object.keys(ch).length) return toast('The SFBLC schedule and checklist are already set up.');
-    saveCfg(ch, sfInfo().name + ' starter loaded. Add times as CAPBL sends them.');
+    if (!Object.keys(ch).length) return toast('The ' + c.label + ' schedule and checklist are already set up.');
+    cfSave(ch, cfInfo().name + ' starter loaded. Add times as CAPBL sends them.');
   },
   fixEvents: function () {
     var off = M.events.filter(function (e) { return SFBLC.events.indexOf(e) < 0; });
@@ -610,13 +611,13 @@ function act(el, ev) {
     /* SFBLC */
     case 'mine': SFV.mine = d.v === '1'; return render();
     case 'new': {
-      var base = {sfSchedule: {date: sfInfo().start, start: '', end: '', title: '', where: '', kind: 'general'}, sfCoaching: {date: today(), start: '18:00', end: '19:00', topic: '', coach: ''}, sfChecklist: {label: '', due: '', detail: ''}}[d.kind];
+      var base = {sfSchedule: {date: cfInfo().start, start: '', end: '', title: '', where: '', kind: 'general'}, sfCoaching: {date: today(), start: '18:00', end: '19:00', topic: '', coach: ''}, sfChecklist: {label: '', due: '', detail: ''}}[d.kind];
       return openEditor(d.kind, Object.assign({id: uid(d.kind === 'sfCoaching' ? 'k' : d.kind === 'sfChecklist' ? 'c' : 's')}, base), true);
     }
-    case 'edit': { var it = sf(d.kind).filter(function (x) { return x.id === d.id; })[0]; if (it) openEditor(d.kind, it, false); return; }
+    case 'edit': { var it = cf(d.kind).filter(function (x) { return x.id === d.id; })[0]; if (it) openEditor(d.kind, it, false); return; }
     case 'delItem':
       return confirmSheet('Delete this?', 'It disappears for everyone, and no reminders go out for it.', 'Delete', (function (k, id) {
-        return function () { saveCfg(Object.fromEntries([[k, sf(k).filter(function (x) { return x.id !== id; })]]), 'Deleted.'); };
+        return function () { cfSave(Object.fromEntries([[k, cf(k).filter(function (x) { return x.id !== id; })]]), 'Deleted.'); };
       })(EDIT.kind, EDIT.item.id));
     case 'tick': {
       var on = el.checked, id2 = d.id;
@@ -628,11 +629,11 @@ function act(el, ev) {
       });
     }
     case 'nudge': {
-      var c = sf('sfChecklist').filter(function (x) { return x.id === d.id; })[0], done = {};
+      var c = cf('sfChecklist').filter(function (x) { return x.id === d.id; })[0], done = {};
       (M.done[c.id] || []).forEach(function (k) { done[k] = 1; });
       var left = resolve(c['for']).filter(function (p) { return !done[p.key]; });
       return compose({title: 'Reminder: ' + c.label, body: (c.due ? 'Due ' + fmtDay(c.due) + '. ' : '') + (c.detail || '') + ' Tick it off on your dashboard once it is done.',
-                      target: {tags: [], names: left.map(function (p) { return p.name; })}, url: '/#sfblc/checklist'});
+                      target: {tags: [], names: left.map(function (p) { return p.name; })}, url: '/#' + CONF().id + '/checklist'});
     }
 
     /* teams */
@@ -701,7 +702,7 @@ function change(el) {
       if (v === 'all') tg.tags = ['all'];
       else {
         /* Picking something narrower than "Everyone" or "Going to SFBLC" replaces it; the union would still be everyone. */
-        var broad = tg.tags.length === 1 && (tg.tags[0] === 'all' || (tg.tags[0] === 'sfblc' && v !== 'sfblc'));
+        var broad = tg.tags.length === 1 && (tg.tags[0] === 'all' || (tg.tags[0] === 'sfblc' && v !== 'sfblc') || (tg.tags[0] === 'sblc' && v !== 'sblc'));
         tg.tags = broad ? [] : tg.tags.filter(function (g) { return g !== 'all'; });
         if (tg.tags.indexOf(v) < 0) tg.tags.push(v);
       }
@@ -727,9 +728,9 @@ function change(el) {
       return saveCfg({teams: tl3}, p2.name + ' is on ' + teamName(t) + '.');
     }
     case 'cap': {
-      var info = JSON.parse(JSON.stringify(M.cfg.sfInfo || {})), caps = info.caps || JSON.parse(JSON.stringify(SFBLC.caps));
+      var info = JSON.parse(JSON.stringify(cfRaw('sfInfo') || {})), caps = info.caps || JSON.parse(JSON.stringify(CONF().base().caps));
       caps[d.ev] = [1, Math.max(1, Math.min(6, +v || 1))]; info.caps = caps;
-      return saveCfg({sfInfo: info}, d.ev + ': up to ' + caps[d.ev][1] + ' per team.');
+      return cfSave({sfInfo: info}, d.ev + ': up to ' + caps[d.ev][1] + ' per team.');
     }
     case 'auto': {
       var au = sfAuto(); au[d.k] = el.checked;
@@ -761,11 +762,11 @@ function submit(form, e) {
     var it = EDIT.item, k = EDIT.kind;
     ['title', 'topic', 'label', 'where', 'who', 'note', 'coach', 'detail'].forEach(function (f) { if (it[f] != null) it[f] = clean(it[f], f === 'detail' || f === 'note' ? 240 : 80); });
     if (it.link) it.link = safeUrl(it.link);
-    var list = sf(k).slice(), i = list.map(function (x) { return x.id; }).indexOf(it.id);
+    var list = cf(k).slice(), i = list.map(function (x) { return x.id; }).indexOf(it.id);
     if (i > -1) list[i] = it; else list.push(it);
     var ch = {}; ch[k] = list;
     closeSheet();
-    return saveCfg(ch, 'Saved.' + (k !== 'sfChecklist' && it.start && it.remind !== false && sfAuto().on ? ' Reminders will go out.' : ''));
+    return cfSave(ch, 'Saved.' + (CONF().id === 'sfblc' && k !== 'sfChecklist' && it.start && it.remind !== false && sfAuto().on ? ' Reminders will go out.' : ''));
   }
   if (a === 'addTag' || a === 'tagSelSave') {
     var t = clean(form.t.value, 30).trim(); if (!t) return;
