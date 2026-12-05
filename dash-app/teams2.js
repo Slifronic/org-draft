@@ -581,7 +581,7 @@ function t2reqAdmin() {
         addable.map(function (p) { return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('') + '</select>' : '') +
       (q.status === 'approved' ? '<p class="meta"><span>' + (tm ? 'This is the team <b>' + esc(teamName(tm)) + '</b>: changes here change it too.' : 'The team this became has since been deleted; only the request changes.') + '</span></p>' : '') +
       (q.note ? '<p class="mb sm">“' + esc(q.note) + '”</p>' : '') +
-      (checks.length ? '<ul class="rules t2checks">' + checks.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : q.status === 'pending' ? '<p class="meta t2ok">' + icon('check') + 'No clashes found.</p>' : '') +
+      (checks.length ? '<ul class="rules t2checks">' + checks.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : q.status === 'pending' ? '<p class="meta t2ok">' + icon('check') + '<span>No clashes found.</span></p>' : '') +
       (q.review ? '<p class="meta"><span><b>EBOD:</b> ' + esc(q.review) + '</span></p>' : '') +
       '<div class="rowacts">' + (q.status === 'pending' ? '<button class="btn sm" data-act="t2rqYes" data-id="' + esc(q.id) + '">' + icon('check') + 'Approve</button><button class="btn sm ghost" data-act="t2rqNo" data-id="' + esc(q.id) + '">Send back</button>' : '') +
       (q.status === 'approved' && tm ? '<button class="qbtn" data-act="t2rqTeamDel" data-id="' + esc(q.id) + '">' + icon('close') + '<span>Delete team</span></button>' : '') +

@@ -88,6 +88,7 @@ body.busy .netbar{width:60%;transition:width 4s cubic-bezier(.1,.6,.2,1) .3s}
 .eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);font-weight:600}
 .meta{color:var(--mute);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
 .meta .ic{width:14px;height:14px}
+.meta>.ic+span:last-child{flex:1;min-width:0}
 .note{color:var(--slate);font-size:13.5px;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--hair);display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
 .note.warn{background:var(--goldwash);border-color:transparent;color:var(--ink)}
 .note>span{flex:1;min-width:200px}
@@ -769,14 +770,14 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
 .facts dt{color:var(--slate)}
 .inbox .mb,.log .mb{color:var(--slate)}
 
-/* ---------- uniform cards ----------
-   Cards that sit side by side share one width (the grid) and one height
-   (--h). Longer content scrolls inside the card; the title stays pinned and
-   a soft fade at the edge says there is more. Phones keep the same heights,
-   one card per row. */
+/* ---------- cards ----------
+   Cards that sit side by side share one width (the grid). Each one ends
+   where its content ends, so a short card never carries a block of blank
+   space; long content stops at --h-lg and scrolls inside the card, with the
+   title pinned and a soft fade at the edge saying there is more. */
 :root{--h:380px;--h-sm:300px;--h-lg:520px}
 .bento>.card,.hwlist>.card,.daygrid>.card,.evcol,.unplaced,.cols.cal>.card,.compose>.card,.cols:not(.cal):not(.compose)>.card,.cols>.stack>.card{
-  height:var(--h);overflow:auto;padding-top:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;
+  height:auto;max-height:var(--h-lg);overflow:auto;padding-top:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;
   background:linear-gradient(var(--card) 30%,transparent) 0 0/100% 28px no-repeat local,linear-gradient(transparent,var(--card) 70%) 0 100%/100% 28px no-repeat local,
              linear-gradient(rgba(0,0,0,.18),transparent) 0 0/100% 10px no-repeat scroll,linear-gradient(transparent,rgba(0,0,0,.22)) 0 100%/100% 12px no-repeat scroll,var(--card)}
 .bento>.card>header,.hwlist>.card>header,.daygrid>.card>header,.unplaced>header,.cols.cal>.card>header,.compose>.card>header,.cols:not(.cal):not(.compose)>.card>header,.cols>.stack>.card>header,.evcol>header{
@@ -784,12 +785,15 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
 .evcol{padding-top:0}
 .evcol>header{background:var(--paper);display:block}
 [data-theme^="phi"] .evcol>header{background:var(--paper)}
-.hwlist>.card{height:var(--h-sm)}
+.hwlist>.card{max-height:var(--h-sm)}
 .hwlist>.card.hw>header{flex-direction:column}
 .daygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start}
-.evcol{height:var(--h-lg)}
-.unplaced{height:var(--h-sm)}
-.cols.cal>.card{height:var(--h-lg)}
+/* Board columns are drop targets: never shorter than a comfortable target,
+   never past --h-lg. Cards side by side line up at the top instead of
+   stretching to the tallest neighbour, so no box carries blank space. */
+.evcol{min-height:180px}
+.cols{align-items:start}
+.unplaced{max-height:var(--h-sm)}
 .compose>.card{height:auto;overflow:visible}
 .compose>.card>header{position:static}
 .orgcard{height:200px}
@@ -797,7 +801,7 @@ html[data-motion="calm"] *,html[data-motion="calm"] *::before,html[data-motion="
 .people{max-height:calc(100dvh - 300px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .card::-webkit-scrollbar,.evcol::-webkit-scrollbar,.people::-webkit-scrollbar{width:8px}
 .card::-webkit-scrollbar-thumb,.evcol::-webkit-scrollbar-thumb,.people::-webkit-scrollbar-thumb{background:var(--rule);border-radius:4px}
-.bento>.card>.empty,.cols>.stack>.card>.empty{padding-top:40px}
+.bento>.card>.empty,.cols>.stack>.card>.empty{padding:12px 12px 18px}
 @media (max-width:860px){
   :root{--h:340px;--h-sm:290px;--h-lg:460px}
   .people{max-height:none;overflow:visible}
@@ -1151,7 +1155,7 @@ body.out #view{margin:0 auto;width:100%;max-width:520px}
 .feqbtns{display:flex;gap:6px;margin-left:auto}
 .cols>.stack>.card.admauto{height:auto;overflow:visible}
 .cols>.stack>.card.admauto>header{position:static}
-.cols>.stack>.card.admtall{height:var(--h-lg)}
+.cols>.stack>.card.admtall{max-height:var(--h-lg)}
 .feq>input,.feq>textarea{margin-left:32px;width:calc(100% - 32px)!important}
 .feq>textarea{min-height:76px;font-size:13.5px}
 .ghost.icon.sm2{width:34px;height:34px;border-radius:8px}
@@ -1601,12 +1605,6 @@ details.card.conn>summary h3{min-width:0;font-size:14px;white-space:nowrap;overf
 /* Headings wrap in balanced lines and paragraphs avoid one-word last lines (UI-PLAYBOOK: balanced headlines). */
 h1,h2,h3,.tn{text-wrap:balance}
 p,.meta,.empty{text-wrap:pretty}
-/* On a phone, short cards end where their content ends instead of keeping
-   the desktop height; long ones still stop at the old height and scroll. */
-@media (max-width:860px){
-  .bento>.card,.hwlist>.card,.cols:not(.cal):not(.compose)>.card,.cols>.stack>.card,.unplaced{height:auto;max-height:var(--h-lg)}
-  .bento>.card>.empty,.cols>.stack>.card>.empty{padding-top:16px}
-}
 @media (max-width:860px){
   /* A grabber says the sheet can be pulled down (UI-PLAYBOOK: signifiers). */
   .sheet::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--rule);margin:-10px auto 12px}
@@ -1910,3 +1908,52 @@ html.staging body::before{content:'Staging copy · test data, nothing here reach
 @media (prefers-reduced-motion:reduce){.seat.on.new{animation:none}}
 @media (max-width:1100px){.cars.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){.cars.grid3,.choose{grid-template-columns:1fr}.car.emptycar{min-height:120px}}
+
+/* ---------- carpool quiz: one question at a time, tap a bubble ---------- */
+.rqz{display:flex;flex-direction:column;gap:18px;min-height:340px}
+.rqzh{display:flex;flex-direction:column;gap:10px;padding-right:44px}
+.rqzbar{height:6px;border-radius:99px;background:var(--hair);overflow:hidden}
+.rqzbar i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .35s cubic-bezier(.2,.8,.2,1)}
+.rqznav{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.rqzq h3{font-size:22px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
+.rqzq>.meta{margin:0 0 16px}
+.rqzq>h3+.bubs,.rqzq>h3+.rqzin{margin-top:16px}
+.bubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.bubs.n{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
+.bubs.n3{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.bubs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bub{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:56px;padding:12px 16px;border:1.5px solid var(--rule);border-radius:16px;background:var(--raise);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s ease-out,background-color .12s ease-out,transform .12s ease-out}
+.bubs.n .bub{align-items:center;text-align:center;font-size:18px;border-radius:99px;min-height:56px}
+.bub .ic{width:20px;height:20px;color:var(--accent);margin-bottom:4px}
+.bub b{font-size:15px;font-weight:600}
+.bub span{font-size:13px;color:var(--mute)}
+.bub:hover{border-color:var(--accent)}
+.bub:active{transform:scale(.96)}
+.bub.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--raise))}
+.bub.on::after{content:'';position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.bubs.n .bub.on::after{display:none}
+.bub.pop{animation:bubpop .2s cubic-bezier(.2,.8,.2,1)}
+@keyframes bubpop{0%{transform:scale(.96)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+.rqzin{display:flex;flex-direction:column;gap:12px}
+.withfield .rqzin{margin-top:12px}
+.withfield .rqzin{flex-direction:row;align-items:center}
+.withfield .rqzin input{flex:1;max-width:260px}
+.rqzin input,.rqzin textarea{font-size:17px;padding:12px 14px}
+.rqzgo{display:flex;gap:8px;justify-content:flex-end}
+.withfield .rqzgo{justify-content:flex-start}
+.rqzgo .btn .ic.fwd{transform:rotate(180deg);width:16px;height:16px;margin:0 0 0 6px;vertical-align:-3px}
+.rqzgo.end{margin-top:18px}
+.rqzsum{list-style:none;margin:0;padding:0;border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.rqzsum li+li{border-top:1px solid var(--hair)}
+.rqzsum button{display:grid;grid-template-columns:130px minmax(0,1fr) 18px;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rqzsum button:hover{background:var(--raise)}
+.rqzsum span{font-size:13px;color:var(--mute)}
+.rqzsum b{font-weight:600;overflow-wrap:anywhere}
+.rqzsum .ic{width:16px;height:16px;color:var(--mute)}
+.rqzstep.fwd{animation:rqzin .24s cubic-bezier(.2,.8,.2,1)}
+.rqzstep.back{animation:rqzback .24s cubic-bezier(.2,.8,.2,1)}
+@keyframes rqzin{from{opacity:0;transform:translateX(24px)}}
+@keyframes rqzback{from{opacity:0;transform:translateX(-24px)}}
+@media (max-width:560px){.rqzq h3{font-size:20px}.bubs{grid-template-columns:1fr}.bubs.n{grid-template-columns:repeat(4,minmax(0,1fr))}.bubs.n3{grid-template-columns:repeat(2,minmax(0,1fr))}.withfield .rqzin{flex-direction:column;align-items:stretch}.withfield .rqzin input{max-width:none}.rqzsum button{grid-template-columns:96px minmax(0,1fr) 16px}}
+@media (prefers-reduced-motion:reduce){.rqzstep.fwd,.rqzstep.back,.bub.pop{animation:none}.rqzbar i{transition:none}}
+:root[data-motion=calm] .rqzstep.fwd,:root[data-motion=calm] .rqzstep.back,:root[data-motion=calm] .bub.pop{animation:none}

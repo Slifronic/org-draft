@@ -253,7 +253,7 @@ function rideOfficerPanel(trip) {
    (rideSheet and rideSheetWrite_ in Code.gs). Edits there do not come back. */
 function rideSheetCard(trip) {
   var s = (M.cfg.tripSheets || {})[trip.id], h = '<section class="card"><header><h3>Google Sheet</h3>' + (s ? '<span class="badge ok">' + icon('check') + 'Linked</span>' : '') + '</header>';
-  var priv = '<p class="meta">' + icon('lock') + 'It holds phone numbers and pickup addresses. Share it with officers only.</p>';
+  var priv = '<p class="meta">' + icon('lock') + '<span>It holds phone numbers and pickup addresses. Share it with officers only.</span></p>';
   if (!s) return h + '<p class="mb">Keep this trip’s carpools in a spreadsheet. The list is copied to an <b>Org carpools</b> tab after every change.</p>' + priv +
     '<div class="rowacts"><button class="qbtn" data-act="rideSheetMake">' + icon('plus') + '<span>Make a new sheet</span></button>' +
     '<button class="qbtn" data-act="rideSheetLink">' + icon('link') + '<span>Link a sheet I have</span></button></div></section>';
@@ -293,8 +293,10 @@ ACT_EXT.rideSheetOff = function () {
 
 /* ---------- taking a seat ---------- */
 ACT_EXT.rideAsk = function (el, d) {
-  openSheet(rideAnswersCard(d.role));
-  var f = $('sheetbody').querySelector('form.rideform'); if (f) rideFormSync(f);
+  rqzStart(d.role, !!(el && el.classList && el.classList.contains('qbtn')));
+  /* No re-render on refresh: it would wipe a half-typed answer. */
+  openSheet(rqzHtml());
+  RQZ.dir = '';
 };
 ACT_EXT.rideAuto = function () {
   var fresh = !rideMe();
@@ -314,59 +316,186 @@ ACT_EXT.rideFill = function () {
   });
 };
 
-/* ---------- your answers, as the Google Form asks them ----------
-   The same questions in the same words as the carpool Form, filled in with
-   what you last said, here or on the Form. Saving here writes the sheet's
-   Carpools tab straight away; an edit there or a new Form answer comes back
-   on the next sync (about a minute). */
-function rideAnswersCard(pre) {
-  var me = rideMe(), x = me || {}, role = pre || (me ? me.role : ''), from = rideFrom(x), rf = M.cfg.rideForm || {};
+/* ---------- your answers, as a tap-through quiz ----------
+   One question at a time, answered with big bubbles: a tap saves the answer
+   and slides to the next one (One question at a time, Hick's law, Fitts's
+   law). The bar starts with the first choice already counted (endowed
+   progress), and the last screen shows every answer, each one tappable to
+   change, before anything is sent. Only questions that fit the answers so
+   far are asked: drivers get seats and a time, an address only when the
+   pickup is an address. Same questions as the carpool Google Form. */
+var RQZ = null;
+function rqzStart(role, review) {
+  var me = rideMe(), x = me || {}, from = rideFrom(x);
+  role = role || (me ? me.role : 'rider');
   if (role === 'driver' && from === 'hotel') from = 'deanza';
-  var fk = function (n, v) { return ' data-fk="ra|' + n + (v ? '|' + v : '') + '"'; };
-  var tile = function (name, val, on, title, sub, cls) {
-    return '<label class="tile' + (cls ? ' ' + cls : '') + '"><input type="radio" name="' + name + '" value="' + val + '"' + (on ? ' checked' : '') + fk(name, val) + '><b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</label>';
-  };
-  var q = function (n, title, help, field, cls) {
-    if (n === 2 || n === 4 || n === 10) cls = (cls ? cls + ' ' : '') + 'wide';
-    return '<div class="rq' + (cls ? ' ' + cls : '') + '"><p class="rqn">' + n + '</p><div class="rqb"><p class="rqt">' + esc(title) + '</p>' + (help ? '<p class="meta">' + esc(help) + '</p>' : '') + field + '</div></div>';
-  };
-  var seatOpts = [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<option' + (+(x.seats || 3) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('');
-  var trip = rideTrip(), multi = tripMulti(trip);
-  if (!trip.form) rf = {};
-  var h = '<div class="rideans"><header class="sh"><h3>' + icon('carpool') + 'Getting to ' + esc(trip.name) + '</h3></header>' +
-    (safeUrl(rf.formUrl) ? '<p class="mb sm">Same as the carpool Google Form; either one updates the other. <a href="' + esc(safeUrl(rf.formUrl)) + '" target="_blank" rel="noopener">Open the Form</a></p>' : '') +
-    '<form class="form rideform rqs" data-act="rideAnsSave" data-role="' + (role || 'rider') + '" data-from="' + from + '">' +
-    q(1, 'Your full name', '', '<p class="rqv">' + esc(M.me.name) + '</p>') +
-    q(2, 'How are you getting there?', '', '<fieldset class="tiles"><legend class="sr">How are you getting there?</legend>' +
-      tile('role', 'driver', role === 'driver', 'I can drive') + tile('role', 'rider', role === 'rider' || !role, 'I need a ride') + tile('role', 'own', role === 'own', 'I have my own way there') + '</fieldset>') +
-    '<div class="rf-ride">' +
-    q(3, 'Drivers: seats for riders', 'Not counting yourself.', '<select name="seats" class="mini"' + fk('seats') + '>' + seatOpts + '</select>', 'rf-driver') +
-    q(4, 'Where should the carpool start or pick you up?', (trip.dest ? 'Going to ' + trip.dest + '. ' : '') + 'Drivers start from De Anza or an address.',
-      '<fieldset class="tiles small"><legend class="sr">Where should the carpool start or pick you up?</legend>' + tile('from', 'deanza', from === 'deanza', 'De Anza College') +
-      tile('from', 'addr', from === 'addr', 'At my address') + tile('from', 'hotel', from === 'hotel', rideFromLabel('hotel'), '', 'rf-rider') + '</fieldset>') +
-    q(5, 'Pickup address or cross streets', 'Only officers and your car see it.', '<input name="addr" maxlength="140" autocomplete="street-address" value="' + esc(x.addr || '') + '"' + fk('addr') + ' placeholder="Stevens Creek Blvd and De Anza Blvd">' +
-      ' <a class="rf-map" href="' + esc(x.addr ? rideMap(x.addr) : '#') + '" target="_blank" rel="noopener"' + (x.addr ? '' : ' hidden') + '>Check it on the map</a>', 'rf-addr') +
-    q(6, 'City or neighborhood', 'Shown to everyone, so riders can find a car near them.', '<input name="area" maxlength="40" autocomplete="address-level2" value="' + esc(x.area || '') + '"' + fk('area') + ' placeholder="Cupertino">') +
-    q(7, 'Drivers: leaving ' + tripDay(trip.start) + ' at', trip.id === 'sfblc' ? 'Hotel check-in starts at 4 PM.' : '', '<input name="leave" type="time" value="' + esc(x.leave || '') + '"' + fk('leave') + '>', 'rf-driver') +
-    q(8, multi ? 'Coming back ' + tripDay(trip.end) + ' too?' : 'A ride back too?', '', '<div class="seg yn"><label><input type="radio" name="back" value="1"' + (x.back || !me ? ' checked' : '') + fk('back', '1') + '><span>Yes</span></label>' +
-      '<label><input type="radio" name="back" value="0"' + (me && !x.back ? ' checked' : '') + fk('back', '0') + '><span>No</span></label></div>') +
-    q(9, 'Phone number', 'So your car can reach you on the day.', '<input name="phone" type="tel" maxlength="30" autocomplete="tel" value="' + esc(x.phone || '') + '"' + fk('phone') + ' placeholder="(408) 555-0123">') +
-    '</div>' +
-    q(10, 'Anything else', '', '<textarea name="note" rows="2" maxlength="200"' + fk('note') + ' placeholder="Room for one suitcase each">' + esc(x.note || '') + '</textarea>') +
-    '<div class="sheetacts"><button class="btn">' + (me ? 'Save my answers' : 'Send my answers') + '</button>' + (me ? '<button type="button" class="btn ghost" data-act="rideDrop">Remove my entry</button>' : '') + '</div></form></div>';
-  return h;
+  RQZ = {role: role, from: from, addr: x.addr || '', area: x.area || '', seats: x.seats || 0, leave: x.leave || '', back: me ? !!x.back : null,
+    phone: x.phone || '', note: x.note || '', step: '', dir: 'fwd', back2: ''};
+  /* Answered before and the same role: straight to the summary. */
+  RQZ.step = review && me && me.role === role ? 'done' : rqzSteps()[0];
 }
-SUBMIT_EXT.rideAnsSave = function (f) {
-  rideFormSync(f);
-  var role = f.getAttribute('data-role'), p = {role: role, note: f.note.value};
-  if (role !== 'own') {
-    p.from = f.getAttribute('data-from'); p.addr = p.from === 'addr' ? f.addr.value : ''; p.area = f.area.value;
-    p.phone = f.phone.value; p.back = (f.querySelector('input[name=back]:checked') || {}).value !== '0';
+function rqzSteps() {
+  var z = RQZ, s = [];
+  if (z.role === 'own') return ['note', 'done'];
+  if (z.role === 'driver') s.push('seats');
+  s.push('from');
+  if (z.from === 'addr') s.push('addr');
+  s.push('area');
+  if (z.role === 'driver') s.push('leave');
+  s.push('back', 'phone', 'note', 'done');
+  return s;
+}
+function rqzNext() {
+  var s = rqzSteps(), i = s.indexOf(RQZ.step);
+  /* Changing one answer from the summary goes back to the summary. */
+  /* Changing one answer from the summary goes back to the summary, unless
+     the new answer needs one more (a pickup at an address). */
+  if (RQZ.back2 && !(RQZ.step === 'from' && RQZ.from === 'addr')) RQZ.step = 'done';
+  else RQZ.step = s[Math.min(i + 1, s.length - 1)];
+  if (RQZ.step === 'done') RQZ.back2 = '';
+  RQZ.dir = 'fwd'; rqzPaint();
+}
+function rqzPaint() {
+  var b = $('sheetbody'); if (!b || !RQZ) return;
+  b.innerHTML = rqzHtml(); RQZ.dir = '';
+  var f = b.querySelector('.rqzq input, .rqzq textarea, .bub.on, .bub, .rqzgo .btn');
+  if (f) f.focus({preventScroll: true});
+}
+/* A bubble: big, one tap, the current answer marked. */
+function rqzBub(k, v, title, sub, on, ic) {
+  return '<button type="button" class="bub' + (on ? ' on' : '') + '" data-act="rqzPick" data-k="' + k + '" data-v="' + esc(String(v)) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+    (ic ? icon(ic) : '') + '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</button>';
+}
+/* Areas people already gave, most common first, then nearby defaults; the
+   counts are real (social proof, never made up). */
+function rqzAreas() {
+  var n = {}, drivers = {};
+  RIDES.list.forEach(function (x) { var a = (x.area || '').trim(); if (!a) return; n[a] = (n[a] || 0) + 1; if (x.role === 'driver') drivers[a] = (drivers[a] || 0) + 1; });
+  var list = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
+  ['Cupertino', 'San Jose', 'Sunnyvale', 'Santa Clara', 'Mountain View', 'Fremont'].forEach(function (a) { if (list.indexOf(a) < 0) list.push(a); });
+  if (RQZ.area && list.indexOf(RQZ.area) < 0) list.unshift(RQZ.area);
+  return list.slice(0, 8).map(function (a) { return {v: a, sub: drivers[a] ? plural(drivers[a], 'car') : ''}; });
+}
+function rqzTimes() {
+  var n = {};
+  rideCars().forEach(function (d) { if (d.leave && d.who !== M.me.email) n[d.leave] = (n[d.leave] || 0) + 1; });
+  var list = Object.keys(n).sort();
+  ['07:00', '07:30', '08:00', '08:30'].forEach(function (t) { if (list.indexOf(t) < 0) list.push(t); });
+  if (RQZ.leave && list.indexOf(RQZ.leave) < 0) list.push(RQZ.leave);
+  return list.sort().slice(0, 6).map(function (t) { return {v: t, sub: n[t] ? plural(n[t], 'car') + ' then' : ''}; });
+}
+var RQZ_ROLE = {driver: 'I can drive', rider: 'I need a ride', own: 'My own way there'};
+function rqzQ(title, help, body, cls) {
+  return '<div class="rqzq' + (cls ? ' ' + cls : '') + '"><h3>' + esc(title) + '</h3>' + (help ? '<p class="meta">' + esc(help) + '</p>' : '') + body + '</div>';
+}
+/* A typed answer: one field, Enter or Next to go on. */
+function rqzField(k, input, opt) {
+  return '<form class="rqzin" data-act="rqzText" data-k="' + k + '">' + input +
+    '<div class="rqzgo">' + (opt ? '<button type="button" class="btn ghost" data-act="rqzPick" data-k="' + k + '" data-v="">Skip</button>' : '') +
+    '<button class="btn">Next' + icon('back', 'fwd') + '</button></div></form>';
+}
+function rqzHtml() {
+  var z = RQZ, trip = rideTrip(), s = rqzSteps(), i = Math.max(0, s.indexOf(z.step)), total = s.length;
+  var head = '<header class="rqzh"><div class="rqzbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + (i + 1) + '"><i style="width:' +
+    Math.round((i + 1.5) / (total + 0.5) * 100) + '%"></i></div>' +
+    '<div class="rqznav">' + (i > 0 || z.back2 ? '<button type="button" class="qbtn" data-act="rqzBack">' + icon('back') + '<span>Back</span></button>' : '<span></span>') +
+    '<span class="meta">' + (z.step === 'done' ? 'Last step' : plural(total - 1 - i, 'question') + ' left') + '</span></div></header>';
+  var q = '', step = z.step;
+  if (step === 'role') q = rqzQ('How are you getting to ' + trip.name + '?', 'The questions after this one change with it.', '<div class="bubs">' +
+    rqzBub('role', 'driver', 'I can drive', 'Offer seats in your car', z.role === 'driver', 'carpool') +
+    rqzBub('role', 'rider', 'I need a ride', 'We find you a seat', z.role === 'rider', 'members') +
+    rqzBub('role', 'own', 'My own way', 'Family, transit or already there', z.role === 'own', 'pin') + '</div>');
+  else if (step === 'seats') q = rqzQ('How many riders can you take?', 'Not counting yourself.', '<div class="bubs n">' +
+    [1, 2, 3, 4, 5, 6, 7].map(function (n) { return rqzBub('seats', n, String(n), '', +z.seats === n); }).join('') + '</div>');
+  else if (step === 'from') q = rqzQ(z.role === 'driver' ? 'Where does your car start?' : 'Where should a car pick you up?', trip.dest ? 'Going to ' + trip.dest + '.' : '',
+    '<div class="bubs">' + rqzBub('from', 'deanza', 'De Anza College', 'Stevens Creek Blvd', z.from === 'deanza', 'pin') +
+    rqzBub('from', 'addr', 'At my address', 'Only officers and your car see it', z.from === 'addr', 'overview') +
+    (z.role === 'rider' ? rqzBub('from', 'hotel', rideFromLabel('hotel'), 'Already there', z.from === 'hotel', 'cup') : '') + '</div>');
+  else if (step === 'addr') q = rqzQ('What’s the address?', 'Street and city, or the nearest cross streets.',
+    rqzField('addr', '<input name="v" maxlength="140" required autocomplete="street-address" value="' + esc(z.addr) + '" placeholder="Stevens Creek Blvd and De Anza Blvd">'));
+  else if (step === 'area') q = rqzQ('Which area are you in?', 'Riders see this, so they can find a car near them.',
+    '<div class="bubs">' + rqzAreas().map(function (a) { return rqzBub('area', a.v, a.v, a.sub, z.area === a.v); }).join('') + '</div>' +
+    rqzField('area', '<input name="v" maxlength="40" autocomplete="address-level2" placeholder="Somewhere else" aria-label="Another area" value="">'), 'withfield');
+  else if (step === 'leave') q = rqzQ('When do you leave' + (tripDay(trip.start) ? ' on ' + tripDay(trip.start) : '') + '?', trip.id === 'sfblc' ? 'Hotel check-in starts at 4 PM.' : '',
+    '<div class="bubs n3">' + rqzTimes().map(function (t) { return rqzBub('leave', t.v, fmtTime(t.v), t.sub, z.leave === t.v); }).join('') + '</div>' +
+    rqzField('leave', '<input name="v" type="time" aria-label="Another time">'), 'withfield');
+  else if (step === 'back') q = rqzQ(tripMulti(trip) ? 'Coming back ' + tripDay(trip.end) + ' too?' : 'A ride back too?', '',
+    '<div class="bubs two">' + rqzBub('back', '1', 'Yes', z.role === 'driver' ? 'I drive back too' : 'I need one back', z.back === true) +
+    rqzBub('back', '0', 'No', 'One way only', z.back === false) + '</div>');
+  else if (step === 'phone') q = rqzQ('Your phone number?', z.role === 'driver' ? 'So your riders can reach you on the day.' : 'So your driver can reach you on the day.',
+    rqzField('phone', '<input name="v" type="tel" inputmode="tel" maxlength="30" required autocomplete="tel" value="' + esc(z.phone) + '" placeholder="(408) 555-0123">'));
+  else if (step === 'note') q = rqzQ('Anything else?', z.role === 'own' ? 'Optional. How you’re getting there, if you want to say.' : 'Optional.',
+    rqzField('note', '<textarea name="v" rows="2" maxlength="200" placeholder="' + (z.role === 'own' ? 'My parents are driving me' : 'Room for one suitcase each') + '">' + esc(z.note) + '</textarea>', true));
+  else q = rqzDone();
+  return '<div class="rqz">' + head + '<div class="rqzstep' + (z.dir ? ' ' + z.dir : '') + '">' + q + '</div></div>';
+}
+/* The summary: every answer, each one a tap away from changing. */
+function rqzDone() {
+  var z = RQZ, me = rideMe(), rf = rideTrip().form ? M.cfg.rideForm || {} : {}, rows = [['role', 'Getting there', RQZ_ROLE[z.role]]];
+  if (z.role === 'driver') rows.push(['seats', 'Seats for riders', String(z.seats)]);
+  if (z.role !== 'own') {
+    rows.push(['from', z.role === 'driver' ? 'Starts from' : 'Pickup', z.from === 'addr' ? z.addr || 'An address' : rideFromLabel(z.from)]);
+    rows.push(['area', 'Area', z.area || 'Not given']);
+    if (z.role === 'driver') rows.push(['leave', 'Leaves', z.leave ? fmtTime(z.leave) : 'Not given']);
+    rows.push(['back', 'Ride back', z.back ? 'Yes' : 'No'], ['phone', 'Phone', z.phone]);
   }
-  if (role === 'driver') { p.seats = +f.seats.value; p.leave = f.leave.value; }
-  var me = rideMe(); if (role === 'rider' && me && me.role === 'rider') p.car = me.car || '';
-  rideSend(p, role === 'driver' ? 'Saved. Your car is in the list; riders can take its seats now.' : role === 'rider' ? (p.car ? 'Saved.' : 'Saved. Tap an open seat, or Find me a seat.') : 'Saved. Have a safe trip.');
+  rows.push(['note', 'Note', z.note || 'None']);
+  return '<div class="rqzq"><h3>' + (me ? 'Your answers' : 'Look right?') + '</h3><p class="meta">Tap any answer to change it.</p>' +
+    '<ul class="rqzsum">' + rows.map(function (r) {
+      return '<li><button type="button" data-act="rqzGo" data-step="' + r[0] + '"><span>' + esc(r[1]) + '</span><b>' + esc(r[2]) + '</b>' + icon('edit') + '</button></li>';
+    }).join('') + '</ul>' +
+    '<div class="rqzgo end">' + (me ? '<button type="button" class="btn ghost" data-act="rideDrop">Remove me</button>' : '') +
+    '<button type="button" class="btn" data-act="rqzSend">' + icon('check') + (me ? 'Save' : 'Send') + '</button></div>' +
+    (safeUrl(rf.formUrl) ? '<p class="meta sm">Same as the carpool <a href="' + esc(safeUrl(rf.formUrl)) + '" target="_blank" rel="noopener">Google Form</a>; either one updates the other.</p>' : '') + '</div>';
+}
+ACT_EXT.rqzPick = function (el, d) {
+  var z = RQZ; if (!z) return;
+  var v = d.v;
+  if (d.k === 'seats') z.seats = +v; else if (d.k === 'back') z.back = v === '1'; else z[d.k] = v;
+  if (d.k === 'role') { if (z.role === 'driver' && z.from === 'hotel') z.from = 'deanza'; z.back2 = ''; z.step = rqzSteps()[0]; z.dir = 'fwd'; return rqzPaint(); }
+  /* The tapped bubble pops before the next question slides in. */
+  if (el && el.classList) {
+    [].forEach.call(el.parentNode.querySelectorAll('.bub'), function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+    el.classList.add('on', 'pop'); el.setAttribute('aria-pressed', 'true');
+  }
+  if (reduced() || !el || !el.classList || !el.classList.contains('bub')) return rqzNext();
+  clearTimeout(RQZ_T); RQZ_T = setTimeout(rqzNext, 200);
 };
+var RQZ_T = 0;
+SUBMIT_EXT.rqzText = function (f) {
+  var k = f.getAttribute('data-k'), v = f.v.value.trim();
+  if (!v && (k === 'area' || k === 'leave')) return f.v.focus();
+  ACT_EXT.rqzPick(null, {k: k, v: v});
+};
+ACT_EXT.rqzBack = function () {
+  var z = RQZ, s = rqzSteps(), i = s.indexOf(z.step);
+  if (z.back2) { z.back2 = ''; z.step = 'done'; } else z.step = s[Math.max(0, i - 1)];
+  z.dir = 'back'; rqzPaint();
+};
+ACT_EXT.rqzGo = function (el, d) { RQZ.back2 = d.step; RQZ.step = d.step; RQZ.dir = 'fwd'; rqzPaint(); };
+ACT_EXT.rqzSend = function () {
+  var z = RQZ, p = {role: z.role, note: z.note};
+  if (z.role !== 'own') {
+    if (!z.phone) { z.step = 'phone'; z.back2 = 'phone'; return rqzPaint(); }
+    if (z.from === 'addr' && !z.addr) { z.step = 'addr'; z.back2 = 'addr'; return rqzPaint(); }
+    p.from = z.from; p.addr = z.from === 'addr' ? z.addr : ''; p.area = z.area; p.phone = z.phone; p.back = !!z.back;
+  }
+  if (z.role === 'driver') { p.seats = z.seats || 3; p.leave = z.leave; }
+  var me = rideMe(); if (z.role === 'rider' && me && me.role === 'rider') p.car = me.car || '';
+  rideSend(p, z.role === 'driver' ? 'Saved. Your car is in the list; riders can take its seats now.' : z.role === 'rider' ? (p.car ? 'Saved.' : 'Saved. Tap an open seat, or Find me a seat.') : 'Saved. Have a safe trip.')
+    .then(function () { if (rideMe()) RQZ = null; });
+};
+/* Number keys pick a bubble; typed phone numbers come out tidy (Postel's law). */
+document.addEventListener('keydown', function (e) {
+  if (!RQZ || $('drawer').hidden || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '')) return;
+  var n = +e.key; if (!(n >= 1 && n <= 9)) return;
+  var b = $('sheetbody').querySelectorAll('.rqzstep .bub')[n - 1]; if (b) { e.preventDefault(); b.click(); }
+});
+document.addEventListener('input', function (e) {
+  var f = e.target.closest && e.target.closest('form.rqzin[data-k=phone]'); if (!f) return;
+  var d = e.target.value.replace(/\D/g, '');
+  if (d.length === 10 && !/[()]/.test(e.target.value)) e.target.value = '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+});
 
 /* Every answer as the sheet's Carpools tab lays it out, for officers. */
 function rideAllCard() {
@@ -448,29 +577,6 @@ ACT_EXT.rideSync = function () {
     ridesLoad();
   });
 };
-
-/* ---------- the answers form ----------
-   Pick how you are getting there, and only that choice's questions show
-   (data-role / data-from on the form drive the CSS). */
-/* Keeps the form's visible questions and required fields in step with the choices. */
-function rideFormSync(f) {
-  var role = (f.querySelector('input[name=role]:checked') || {}).value || 'rider', from = (f.querySelector('input[name=from]:checked') || {}).value || 'deanza';
-  if (role === 'driver' && from === 'hotel') { from = 'deanza'; f.querySelector('input[name=from][value=deanza]').checked = true; }
-  f.setAttribute('data-role', role); f.setAttribute('data-from', from);
-  f.phone.required = role !== 'own';
-  f.addr.required = role !== 'own' && from === 'addr';
-  f.seats.required = role === 'driver';
-}
-document.addEventListener('change', function (e) {
-  var f = e.target.closest && e.target.closest('form.rideform');
-  if (f && (e.target.name === 'role' || e.target.name === 'from')) rideFormSync(f);
-});
-document.addEventListener('input', function (e) {
-  var f = e.target.closest && e.target.closest('form.rideform');
-  if (!f || e.target.name !== 'addr') return;
-  var a = f.querySelector('.rf-map'), v = e.target.value.trim();
-  a.hidden = !v; a.href = v ? rideMap(v) : '#';
-});
 
 function rideSend(payload, ok) {
   payload.trip = RIDES.trip;

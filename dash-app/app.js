@@ -841,3 +841,37 @@ window.addEventListener('hashchange', route);
 window.addEventListener('pagehide', function () { if (toast.pending) { var p = toast.pending; toast.pending = null; p(); } });
 $('themebtn').addEventListener('click', cycleTheme);
 boot();
+
+/* ---------- no empty columns ----------
+   In a card grid the last card of a row stretches over the columns left
+   empty when the grid ends or a full-width card comes next, so no row ends
+   in a hole (UI-PLAYBOOK: common region, proximity). It re-measures after
+   every redraw and resize, since the column count changes with the width. */
+function gridFill() {
+  Array.prototype.forEach.call(document.querySelectorAll('#view .bento, #view .hwlist'), function (g) {
+    var kids = [].filter.call(g.children, function (k) { k.style.gridColumn = ''; return k.offsetParent !== null && getComputedStyle(k).position !== 'absolute'; });
+    var n = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length;
+    if (n < 2) return;
+    var col = 0, last = null, lastSpan = 1;
+    var fill = function () { if (last && col && col < n) last.style.gridColumn = 'span ' + (lastSpan + n - col); col = 0; last = null; };
+    kids.forEach(function (k) {
+      var cs = getComputedStyle(k), m = /span (\d+)/.exec(cs.gridColumnStart + ' ' + cs.gridColumnEnd);
+      var s = cs.gridColumnEnd === '-1' ? n : Math.min(m ? +m[1] : 1, n);
+      if (col + s > n) fill();
+      col += s; last = k; lastSpan = s;
+      if (col >= n) { col = 0; last = null; }
+    });
+    fill();
+  });
+}
+(function () {
+  var t = 0, soon = function () { cancelAnimationFrame(t); t = requestAnimationFrame(gridFill); };
+  var attach = function () {
+    var v = document.getElementById('view');
+    if (!v) return document.addEventListener('DOMContentLoaded', attach, {once: true});
+    if (window.MutationObserver) new MutationObserver(soon).observe(v, {childList: true, subtree: true});
+    soon();
+  };
+  attach();
+  window.addEventListener('resize', soon);
+})();
