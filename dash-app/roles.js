@@ -267,7 +267,7 @@ function rlMineCard(h) {
     (p.posTitle ? '<p class="rltitle">' + esc(p.posTitle) + '</p>' : '') +
     (shown.length ? '<ul class="rllist">' + shown.map(function (x) {
       return '<li><span class="sw tone-' + x.tone + '" aria-hidden="true"></span><span><b>' + esc(x.label) + '</b>' + (x.detail ? '<small>' + esc(x.detail) + '</small>' : '') + '</span></li>';
-    }).join('') + '</ul>' : '<p class="meta">No position yet. Officers set positions; most follow from your Org, your teams and the Executive board.</p>') +
+    }).join('') + '</ul>' : '<p class="meta">No position yet. Officers set these.</p>') +
     (pm.length && !M.officer ? '<div class="rowacts"><a class="qbtn" href="#consulting">' + icon('consulting') + '<span>Run ' + esc(pm.map(function (t) { return t.client || teamName(t); }).join(' and ')) + '</span></a></div>' : '') + '</section>';
   var mark = '<form class="card form" data-act="obProfSave"', at = h.indexOf(mark);
   return at < 0 ? h + card : h.slice(0, at) + card + h.slice(at);

@@ -512,7 +512,7 @@ VIEWS.profile = function () {
       (test && !mb ? '<small class="cc">No type recorded. <a href="' + esc(test) + '" target="_blank" rel="noopener">Take the test</a></small>' : '') + '</label>' : '') + '</div>' +
     '<label class="fld"><span>Anything the club should know</span><input name="notes" maxlength="300" placeholder="Allergies, a nickname, anything" value="' + esc(ans.notes || '') + '"></label>' +
     ((ans.year || ans.avail) ? '<p class="meta">' + esc([ans.year ? 'Year in the club: ' + ans.year : '', ans.avail ? 'Available: ' + ans.avail : ''].filter(Boolean).join(' · ')) + '</p>' : '') +
-    '<p class="meta">Your name is what teammates, Orgs and officers see. Year and leadership interest stay as the form recorded them.</p>' +
+    '<p class="meta">Teammates, Orgs and officers see this name.</p>' +
     '<div class="sendrow"><button class="btn sm">Save my details</button></div></form>';
   h += obPasswordCard() + '</div>';
 
@@ -528,7 +528,7 @@ function obPasswordCard() {
     '<label class="fld"><span>New password</span><input name="pw" type="password" autocomplete="new-password" placeholder="At least 10 characters"></label></div>' +
     '<div class="sendrow"><button class="btn sm">Change password</button></div></form>';
   return '<form class="card form" data-act="obSetPw"><header><h3>Add a password</h3></header>' +
-    '<p class="meta">You sign in with Google. A password here lets you use either: same account, either door. Google sign-in keeps working.</p>' +
+    '<p class="meta">Optional. Lets you sign in with a password as well as Google.</p>' +
     '<input type="text" name="username" autocomplete="username" value="' + esc(M.email) + '" hidden>' +
     '<label class="fld"><span>New password</span><input name="pw" type="password" autocomplete="new-password" placeholder="At least 10 characters"></label>' +
     '<div class="sendrow"><button class="btn sm">Set password</button></div></form>';
@@ -545,7 +545,7 @@ function obTrophies(p) {
 function obLog(r) {
   var hist = (r.history || []).slice().reverse(), n = typeof r.entries === 'number' ? r.entries : hist.length;
   return '<section class="card"><header><h3>Commitment log</h3>' + (hist.length ? '<b class="fig">' + esc(r.points || 0) + '</b>' : '') + '</header>' +
-    '<p class="meta">What you have put in this season, for your own reflection. Nothing ranks members, and no one else is compared with it.</p>' +
+    '<p class="meta">Private to you and EBOD. Nobody is ranked.</p>' +
     (hist.length ? '<p class="meta">' + plural(+r.points || 0, 'point') + ' across ' + plural(n, 'entry', 'entries') + '</p><ul class="inbox oblog">' + hist.slice(0, 10).map(function (e) {
       var day = String(e.when || '').slice(0, 10);
       return '<li><div class="mh"><p class="mt">' + esc(e.label || 'Entry') + '</p><span class="ma">' + esc(e.points ? (e.points > 0 ? '+' : '') + e.points : '') + '</span></div>' +
@@ -553,8 +553,11 @@ function obLog(r) {
     }).join('') + '</ul>' : '<p class="meta">Nothing logged yet. Bootcamps, handed-in work and events show up here.</p>') + '</section>';
 }
 function obPrivacy() {
-  return '<section class="card"><header><h3>What others can see</h3></header><p class="mb sm">Your name, Org and teams are visible to the club. Your commitment log and personality type are visible to EBOD and you only. ' +
-    'Anything you wrote in the sign-up form\'s free-text box is for officers only. You are in <b>' + esc(M.club) + '</b>, and nothing here is visible to any other club.</p>' +
+  return '<section class="card"><header><h3>What others can see</h3></header><ul class="seelist">' +
+    '<li>' + icon('members') + '<span><b>The club</b> sees your name, Org and teams</span></li>' +
+    '<li>' + icon('eye') + '<span><b>You and EBOD</b> see your commitment log and personality type</span></li>' +
+    '<li>' + icon('tools') + '<span><b>Officers</b> see your form notes</span></li>' +
+    '<li>' + icon('close') + '<span><b>Other clubs</b> see nothing</span></li></ul>' +
     (M.officer ? '' : '<div class="rowacts"><button class="qbtn" data-act="obTourAgain">' + icon('arrow') + '<span>Take the tour again</span></button>' +
       (obLaunchedFromHome() ? '' : '<button class="qbtn" data-act="obHomeSheet">' + icon('upload') + '<span>Add it to your home screen</span></button>') + '</div>') + '</section>';
 }
