@@ -377,7 +377,7 @@ function allCustom() {
 /* ---------------- SFBLC ---------------- */
 var SFV = {mine: null};
 /* The page's sections, in the order officers put them in (cfg.sfOrder). */
-var SF_SECTIONS = [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['rides', 'Carpools'], ['about', 'About'], ['season', 'Season']];
+var SF_SECTIONS = [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['about', 'About'], ['season', 'Season']];
 function sfOrder() {
   var ids = SF_SECTIONS.map(function (x) { return x[0]; });
   var saved = ((M && ((M.cfg.subOrder || {}).sfblc || M.cfg.sfOrder)) || []).filter(function (k, i, a) { return ids.indexOf(k) > -1 && a.indexOf(k) === i; });

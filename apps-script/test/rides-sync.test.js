@@ -36,6 +36,7 @@ class Sheet {
   appendRow(row) { const r = this.getLastRow(); row.forEach((x, c) => this.set(r, c, x)); }
   deleteRows(at, n) { this.v.splice(at - 1, n); }
   setFrozenRows() {}
+  clearContents() { this.v = []; return this; }
   copyTo(ss) { const s = new Sheet(ss, 'Copy of ' + this.name, this.v); s.notes = Object.assign({}, this.notes); s.bg = Object.assign({}, this.bg); ss.sheets.push(s); return s; }
 }
 class Book {
@@ -172,6 +173,25 @@ test('each trip keeps its own carpool list; SFBLC keeps the original one', () =>
   assert.equal(ann('rideList', {trip: '../x y'}).trip, 'xy', 'trip ids are cleaned');
 });
 
+test('find me a seat picks a car in my area, and officers can fill every waiting rider', () => {
+  const T = {trip: 'beach-day'};
+  assert.ok(ann('rideSave', Object.assign({role: 'driver', seats: 1, from: 'deanza', area: 'Cupertino', phone: '1'}, T)).ok);
+  assert.ok(dee('rideSave', Object.assign({role: 'driver', seats: 3, from: 'deanza', area: 'San Jose', phone: '2'}, T)).ok);
+  assert.ok(cy('rideSave', Object.assign({role: 'rider', car: 'auto', area: 'cupertino', phone: '3'}, T)).ok);
+  const list = () => off('rideList', T).rides, car = (w) => list().find((x) => x.who === w).car;
+  assert.equal(car('cypark'), 'annlee', 'same area wins');
+  assert.ok(bo('rideSave', Object.assign({role: 'rider', car: 'auto', area: 'Cupertino', phone: '4'}, T)).ok);
+  assert.equal(car('bochan'), 'deevu', 'a full car is skipped');
+  assert.ok(as('Eve Ng')('rideSave', Object.assign({role: 'rider', phone: '5'}, T)).ok);
+  assert.equal(car('eveng'), '', 'no car asked for: waiting');
+  assert.ok(as('Fay Ho')('rideSave', Object.assign({role: 'rider', phone: '6'}, T)).ok);
+  assert.equal(g.NEEDS.rideAssign, 'admin', 'members cannot fill cars');
+  const r = off('rideAssign', Object.assign({auto: true}, T));
+  assert.equal(r.placed, 2); assert.equal(r.left, 0);
+  assert.equal(car('eveng'), 'deevu'); assert.equal(car('fayho'), 'deevu');
+  assert.equal(as('Gus Li')('rideSave', Object.assign({role: 'rider', car: 'auto', phone: '7'}, T)).ok, false, 'every car is full');
+});
+
 test('nothing syncs until the carpool sheet exists; members cannot make it', () => {
   assert.equal(run().ran.length, 0);
   assert.equal(g.NEEDS.rideFormSetup, 'admin', 'doPost refuses members before dispatch');
@@ -267,6 +287,26 @@ test('clearing a driver on the sheet removes them and frees their riders', () =>
   assert.equal(ride('annlee'), undefined);
   assert.equal(ride('bochan').car, '');
   assert.equal(tabRow('Bo Chan').Car, '', 'the freed rider shows as waiting on the sheet too');
+});
+
+test('officers link a sheet to a trip; the trip list is written to its Org carpools tab; members never see the link', () => {
+  const T = {trip: 'beach-day'};
+  assert.equal(g.NEEDS.rideSheet, 'admin', 'members cannot link sheets');
+  assert.match(off('rideSheet', Object.assign({url: 'https://example.com/x'}, T)).error, /Google Sheet/);
+  assert.match(off('rideSheet', Object.assign({url: 'https://docs.google.com/spreadsheets/d/NOPENOPENOPENOPENOPENOPE/edit'}, T)).error, /cannot open/);
+  const r = off('rideSheet', Object.assign({make: true, name: 'Beach day'}, T));
+  assert.ok(r.ok, JSON.stringify(r)); assert.ok(r.wrote.ok);
+  const id = r.tripSheets['beach-day'].sheetId, tab = w.books[id].getSheetByName('Org carpools');
+  assert.equal(tab.get(0, 0), 'Name');
+  assert.equal(tab.getLastRow(), 1 + off('rideList', T).rides.length);
+  const mine = 'OfficersOwnCarpoolSheet01'; w.books[mine] = new Book(mine, {Sheet1: []}); w.books[mine].getUrl = () => 'https://docs.google.com/spreadsheets/d/' + mine;
+  assert.ok(off('rideSheet', Object.assign({url: 'https://docs.google.com/spreadsheets/d/' + mine + '/edit#gid=0'}, T)).ok, 'an existing sheet can be linked');
+  assert.equal(w.books[mine].getSheetByName('Org carpools').get(0, 0), 'Name');
+  assert.equal(w.books[mine].getSheetByName('Sheet1').getLastRow(), 0, 'its own tabs are left alone');
+  assert.equal(cy('getAll').config.tripSheets, undefined, 'members do not get the link');
+  assert.ok(off('getAll').config.tripSheets['beach-day']);
+  assert.ok(off('rideSheet', Object.assign({unlink: true}, T)).ok);
+  assert.equal((off('getAll').config.tripSheets || {})['beach-day'], undefined);
 });
 
 console.log('\n' + passed + ' passed');

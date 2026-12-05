@@ -1871,3 +1871,42 @@ body.viewas .demobar .ic{width:16px;height:16px}
 
 /* Staging copy marker, so nobody mistakes it for the live Org System */
 html.staging body::before{content:'Staging copy · test data, nothing here reaches members';position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9999;padding:4px 12px;border-radius:999px;background:#b45309;color:#fff;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+
+/* ---------- Carpooling v2: you first, a 3-wide car grid, open cars, seats you tap ---------- */
+.youride{margin-bottom:18px}
+.youride>header{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px}
+.youride h3{font-size:16px}
+.choose{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px;border:1px solid var(--rule);border-radius:14px;background:var(--raise);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s ease-out,transform .12s ease-out}
+.choice .ic{width:22px;height:22px;color:var(--accent);margin-bottom:6px}
+.choice b{font-size:15px}
+.choice span{font-size:13px;color:var(--mute)}
+.choice:hover{border-color:var(--accent)}
+.choice:active{transform:scale(.98)}
+.carshd .carsacts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.carshd h3 .ic{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+.cars.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seatgrid{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0}
+.seat{position:relative;width:38px;height:38px;border-radius:10px;border:1.5px dashed var(--rule);display:inline-grid;place-items:center;font:600 12px/1 var(--font);color:var(--mute);background:transparent}
+.seat.on{border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
+.seat.on.new{animation:seatpop .3s cubic-bezier(.34,1.56,.64,1) both}
+.seat.on.you{background:var(--accent);color:var(--onfill,#fff)}
+.seat.open{cursor:pointer;border-style:dashed;border-color:var(--accent);color:var(--accent);transition:background .12s ease-out,transform .12s ease-out}
+.seat.open .ic{width:16px;height:16px}
+.seat.open:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.seat.open:active{transform:scale(.94)}
+.seat .seatx{position:absolute;top:-7px;right:-7px;width:18px;height:18px;border-radius:50%;border:1px solid var(--rule);background:var(--raise);display:none;place-items:center;padding:0;cursor:pointer;color:var(--slate)}
+.seat .seatx .ic{width:10px;height:10px}
+.seat:hover .seatx,.seat .seatx:focus-visible{display:grid}
+.car.emptycar{border:1.5px dashed var(--rule);background:transparent;box-shadow:none;align-items:center;justify-content:center;text-align:center;min-height:180px;gap:4px}
+.car.emptycar .ecic .ic{width:30px;height:30px;color:var(--mute);opacity:.7}
+.car.emptycar .tt{font-weight:600;color:var(--slate);margin:4px 0 0}
+.car.emptycar .meta{margin:0 0 8px}
+.offsect{margin-top:28px;padding-top:18px;border-top:1px solid var(--hair)}
+.offsect>.kpis{margin-bottom:16px}
+.qbtn.danger{color:var(--bad,#b3261e)}
+.rideans>header.sh{margin-bottom:6px}
+@keyframes seatpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.seat.on.new{animation:none}}
+@media (max-width:1100px){.cars.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:700px){.cars.grid3,.choose{grid-template-columns:1fr}.car.emptycar{min-height:120px}}

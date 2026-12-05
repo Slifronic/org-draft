@@ -50,7 +50,7 @@ var NEEDS = {
   msgList: 'admin', msgSend: 'admin', msgCancel: 'admin', myInbox: 'member', sfCheck: 'member',
   linkedRead: 'admin', extRequest: 'member', extList: 'admin', extDecide: 'admin',
   syncStatus: 'admin', syncNow: 'admin', ticketList: 'admin', ticketDecide: 'admin', discordList: 'admin', discordLink: 'admin',
-  rideList: 'member', rideSave: 'member', rideAssign: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
+  rideList: 'member', rideSave: 'member', rideAssign: 'admin', rideSheet: 'admin', attMark: 'admin', batch: 'member', rideFormSetup: 'admin',
   formInfo: 'admin', formSuggest: 'admin', formWho: 'admin', myForms: 'member',
   /* EBOD training from a Drive folder, and QR check-in at meetings. */
   trainList: 'admin', trainMark: 'admin',
@@ -1310,6 +1310,8 @@ function memberCfg_(cfg, meName) {
       return (r && r.members || []).some(function (m) { return flatName_(m) === me; });
     }) : [];
   }
+  /* Linked carpool sheets hold phone numbers: officers only. */
+  delete c.tripSheets;
   if (cfg.sbRooms) {
     var sbMe = flatName_(meName);
     c.sbRooms = sbMe ? cfg.sbRooms.filter(function (r) {
@@ -3712,6 +3714,11 @@ function dispatch(action, payload, email, role, id) {
         } else { rsE.leave = ''; rideFreeCar_(rsL, rsMe); }
         if (rsRole === 'rider') {
           var rsCar = 'car' in rsP ? dashClean_(rsP.car, 80) : String((rsOld && rsOld.role === 'rider' && rsOld.car) || '');
+          /* "Find me a seat": the car near them (same area) with the most room. */
+          if (rsCar === 'auto') {
+            rsCar = rideAutoCar_(rsL, rsMe, rsGet('area', 40));
+            if (!rsCar) return {ok: false, error: 'No car has an open seat yet. You stay on the waiting list.'};
+          }
           var rsNo = rsCar ? rideCanJoin_(rsL, rsCar, rsMe) : '';
           if (rsNo) return {ok: false, error: rsNo};
           rsE.car = rsCar;
@@ -3721,10 +3728,23 @@ function dispatch(action, payload, email, role, id) {
       }
       dashWrite_(rsKey, rsL.slice(-400));
       if (rideTrip_(rsP) === 'sfblc') rideSynced_(aff);
+      rideSheetSoon_(aff, rideTrip_(rsP));
       return {ok: true, trip: rideTrip_(rsP), rides: ridesFor_(rsL, rsMe, RANK[role] >= RANK.admin)};
     }
     case 'rideAssign': {
       var raP = payload || {}, raKey = rideKey_(aff, raP), raL = dashRow_(raKey, []), raWho = dashClean_(raP.who, 80);
+      /* Officers: put everyone still waiting into the open seats in one go. */
+      if (raP.auto) {
+        var raPut = 0;
+        raL.filter(function (x) { return x.role === 'rider' && !x.car; }).forEach(function (x) {
+          var c = rideAutoCar_(raL, x.who, x.area);
+          if (c) { x.car = c; x.by = id.name || email; raPut++; }
+        });
+        dashWrite_(raKey, raL);
+        if (rideTrip_(raP) === 'sfblc') rideSynced_(aff);
+        rideSheetSoon_(aff, rideTrip_(raP));
+        return {ok: true, trip: rideTrip_(raP), rides: raL, placed: raPut, left: raL.filter(function (x) { return x.role === 'rider' && !x.car; }).length};
+      }
       var raE = raL.filter(function (x) { return x.who === raWho; })[0];
       if (!raE) return {ok: false, error: 'That person has no carpool entry.'};
       if (raP.remove) {
@@ -3738,7 +3758,38 @@ function dispatch(action, payload, email, role, id) {
       }
       dashWrite_(raKey, raL);
       if (rideTrip_(raP) === 'sfblc') rideSynced_(aff);
+      rideSheetSoon_(aff, rideTrip_(raP));
       return {ok: true, trip: rideTrip_(raP), rides: raL};
+    }
+    /* A Google Sheet for one trip's carpools: officers link one they have
+       (shared with the club account) or have one made. The Org System writes
+       the trip's list to its "Org carpools" tab after every change; it does
+       not read edits back (only SFBLC's Form sheet syncs both ways). */
+    case 'rideSheet': {
+      var shP = payload || {}, shTrip = rideTrip_(shP), shCfg = clubCfg_(aff), shAll = shCfg.tripSheets || {};
+      if (shP.unlink) {
+        delete shAll[shTrip];
+      } else {
+        var shId = '', shUrl = '';
+        if (shP.make) {
+          var shName = ((findAff(aff) || {}).name || aff) + ' · ' + (dashClean_(shP.name, 60) || shTrip) + ' carpools';
+          try { var shSS = SpreadsheetApp.create(shName); shId = shSS.getId(); shUrl = shSS.getUrl(); }
+          catch (e) { return {ok: false, error: 'Could not make the sheet: ' + (e && e.message || e)}; }
+          shareWithOfficers([shId], email);
+        } else {
+          var shM = String(shP.url || '').match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,80})/) || String(shP.url || '').match(/^([A-Za-z0-9_-]{20,80})$/);
+          if (!shM) return {ok: false, error: 'Paste the link to a Google Sheet.'};
+          shId = shM[1];
+          try { shUrl = SpreadsheetApp.openById(shId).getUrl(); }
+          catch (e) { return {ok: false, error: 'The club account cannot open that sheet. Share it with the club account as an editor, then try again.'}; }
+        }
+        shAll[shTrip] = {sheetId: shId, sheetUrl: shUrl, by: email, at: new Date().toISOString()};
+      }
+      shCfg = clubCfg_(aff); shCfg.tripSheets = shAll;
+      syncCfgSave_(aff, shCfg);
+      bumpShared_(aff);
+      var shWrote = shP.unlink ? null : rideSheetWrite_(aff, shTrip);
+      return {ok: true, tripSheets: shAll, wrote: shWrote};
     }
     /* The carpool sign-up for people who would rather scan a QR code: a Google
        Form whose answers land in a spreadsheet with a Carpools tab, which the
@@ -4839,6 +4890,50 @@ function ridesFor_(list, me, officer) {
     delete c.by;
     return c;
   });
+}
+/* The car for a rider who asks to be placed: a car with an open seat, one
+   from their own area first, then the one with the most room. '' if none. */
+function rideAutoCar_(list, who, area) {
+  var a = String(area || '').toLowerCase().trim(), best = '', score = -1;
+  list.forEach(function (d) {
+    if (d.role !== 'driver' || d.who === who) return;
+    var open = (d.seats || 0) - rideRiders_(list, d.who, who).length;
+    if (open < 1) return;
+    var sc = (a && String(d.area || '').toLowerCase().trim() === a ? 100 : 0) + open;
+    if (sc > score) { score = sc; best = d.who; }
+  });
+  return best;
+}
+/* Writes one trip's carpools to its linked sheet's "Org carpools" tab. Runs
+   after the lock is let go, so a slow sheet never holds up a sign-up. */
+function rideSheetSoon_(aff, trip) {
+  var t = ((clubCfg_(aff) || {}).tripSheets || {})[trip];
+  if (t && t.sheetId) afterLock_(function () { try { rideSheetWrite_(aff, trip); } catch (e) {} });
+}
+function rideSheetWrite_(aff, trip) {
+  if (typeof STAGING !== 'undefined' && STAGING) return {ok: false, error: 'Staging copy: sheets are not written.'};
+  var t = ((clubCfg_(aff) || {}).tripSheets || {})[trip];
+  if (!t || !t.sheetId) return {ok: false, error: 'No sheet linked.'};
+  var ss;
+  try { ss = SpreadsheetApp.openById(t.sheetId); } catch (e) { return {ok: false, error: 'The club account cannot open the linked sheet.'}; }
+  var sh = ss.getSheetByName('Org carpools') || ss.insertSheet('Org carpools');
+  var list = dashRow_(rideKey_(aff, {trip: trip}), []), names = {};
+  list.forEach(function (x) { names[x.who] = x.name; });
+  var role = {driver: 'Driving', rider: 'Riding', own: 'Own way'};
+  var order = function (x) { return x.role === 'driver' ? x.who + '0' : x.role === 'rider' ? (x.car || '~') + '1' + x.name : '~~' + x.name; };
+  var rows = list.slice().sort(function (a, b) { return order(a) < order(b) ? -1 : 1; }).map(function (x) {
+    var open = x.role === 'driver' ? (x.seats || 0) - rideRiders_(list, x.who, '').length : '';
+    return [x.name, role[x.role] || x.role, x.role === 'driver' ? (x.seats || 0) : '', x.role === 'driver' ? open : '',
+            x.role === 'rider' ? (names[x.car] || (x.car ? x.car : 'Waiting')) : x.role === 'driver' ? x.name : '',
+            x.role === 'own' ? '' : rideFrom_(x.from) === 'addr' ? x.addr || 'An address' : rideFrom_(x.from) === 'hotel' ? 'Meet there' : 'De Anza College',
+            x.area || '', x.leave || '', x.role === 'own' ? '' : x.back ? 'Yes' : 'No', x.phone || '', x.note || '', x.at || ''];
+  });
+  var head = ['Name', 'Role', 'Seats', 'Open seats', 'Car (driver)', 'Pickup', 'Area', 'Leaves', 'Back too', 'Phone', 'Note', 'Updated'];
+  sh.clearContents();
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  sh.setFrozenRows(1);
+  return {ok: true, rows: rows.length};
 }
 /* Where someone starts: De Anza, an address (older entries said "other"), or the hotel. */
 function rideFrom_(v) { v = String(v || ''); return v === 'other' ? 'addr' : ['deanza', 'addr', 'hotel'].indexOf(v) > -1 ? v : 'deanza'; }

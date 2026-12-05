@@ -10,7 +10,7 @@ var SUBNAV = {
     messages: [['compose', 'Compose'], ['log', 'Sent & scheduled'], ['auto', 'Automations']],
     orgs: [['orgs', 'Orgs'], ['draft', 'Draft Orgs'], ['swaps', 'Recommended swaps']],
     homework: [['list', 'Assignments'], ['review', 'Hand-ins'], ['tracks', 'Homework tracks'], ['setup', 'Folders and alerts']],
-    sfblc: [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['rides', 'Carpools'], ['about', 'About'], ['season', 'Season']],
+    sfblc: [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['about', 'About'], ['season', 'Season']],
     teams: [['board', 'SFBLC teams'], ['prefs', 'Choices'], ['rooms', 'Hotel rooms'], ['requests', 'Team requests']],
     consulting: [['teams', 'Client teams'], ['edit', 'Edit teams'], ['interest', 'Client interest']],
     attendance: [['take', 'Take attendance'], ['absent', 'Absences and tickets'], ['range', 'Over a date range']],
@@ -18,7 +18,7 @@ var SUBNAV = {
     admin: [['access', 'Access'], ['clubs', 'Clubs'], ['signups', 'Every sign-up'], ['accounts', 'Password accounts']]
   },
   member: {
-    sfblc: [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['rides', 'Carpools'], ['about', 'About'], ['season', 'Season']],
+    sfblc: [['schedule', 'Schedule'], ['coaching', 'Coaching'], ['checklist', 'Checklist'], ['about', 'About'], ['season', 'Season']],
     teams: [['team', 'Your team'], ['choices', 'Your choices']]
   }
 };

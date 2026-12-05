@@ -355,6 +355,7 @@ var Demo = (function () {
         /* As Code.gs memberCfg_: SBLC's board-only rows, hidden coaching and other people's rooms stay with officers. */
         if (!officer && cfg.sbSchedule) cfg.sbSchedule = cfg.sbSchedule.filter(function (x) { return !(x && x.board); });
         if (!officer && cfg.sbCoaching) cfg.sbCoaching = cfg.sbCoaching.filter(function (x) { return !(x && (x.hidden || (cfg.sbCoachOff || []).indexOf(x.event) > -1)); });
+        if (!officer) delete cfg.tripSheets;
         if (!officer && cfg.sbRooms) cfg.sbRooms = cfg.sbRooms.filter(function (r) { return (r && r.members || []).some(function (n) { return flat(n) === me; }); });
         return {ok: true, role: officer ? 'admin' : 'member', name: s.me, email: officer ? 'deanzacapbl@gmail.com' : (mePerson || {}).email,
                 affName: 'De Anza PBL (demo)', config: cfg, teams: rows,
